@@ -59,11 +59,13 @@ enum class Route {
 
 // 玩偶角色（id 与枚举值一一对应，见 roster）
 enum class AnimatronicType {
-    GPT      = 0, // GPT 6 Astra
-    Claude   = 1, // Claude Fable 5.2
-    QWen     = 2, // QWen 4 Max
-    DouBao   = 3, // DouBao
-    DeepSeek = 4  // DeepSeek V4.1 Flash（走管道）
+    GPT         = 0, // GPT 6 Astra
+    Claude      = 1, // Claude Fable 5.2
+    QWen        = 2, // QWen 4 Max
+    DouBao      = 3, // DouBao
+    DeepSeek    = 4,  // DeepSeek V4.1 Flash（走管道）
+    FakeClaude  = 5,  //claude的子智能体
+    Count           //角色种类数
 };
 
 // 角色名（渲染层/日志用）
@@ -74,9 +76,13 @@ inline const char* animatronicName(AnimatronicType type) {
     case AnimatronicType::QWen:     return "QWen 4 Max";
     case AnimatronicType::DouBao:   return "DouBao";
     case AnimatronicType::DeepSeek: return "DeepSeek V4.1 Flash";
+    case AnimatronicType::FakeClaude: return "SubClaude";
+    case AnimatronicType::Count: return "?";
     }
     return "?";
 }
+
+constexpr int kAnimatronicCount = static_cast<int>(AnimatronicType::Count);
 
 // 单个ai的当前状态（渲染层据此决定画谁、画在哪）
 struct AnimatronicState {
@@ -93,6 +99,9 @@ struct GameSnapshot {
     int night = 1;
     int hour = 0;                // 0~6，对应 12AM~6AM
     float power = 100.f;         // 0~100（预留 token）
+    float totalPower = 100.f;
+    bool customMode = false;
+    bool customModeUnlocked = false;
 
     // 拦截系统（门）
     bool leftDoorClosed = false;

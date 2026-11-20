@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <istream>
+#include <ostream>
 
 void GameWorld::startNight(int night) {
+    customMode_ = false;
+    totalPower_ = 100.f;
     night_ = std::max(1, std::min(night, 5));
     state_ = GameState::Playing;
     nightElapsed_ = 0.f;
@@ -22,6 +26,42 @@ void GameWorld::startNight(int night) {
     ai_.reset(night_);
     cameras_.reset();
     events_.clear();
+}
+
+bool GameWorld::enterCheatCode(std::string_view code) {
+    if (code != "114514") return false;
+    customUnlocked_ = true;
+    return true;
+}
+
+bool GameWorld::startCustomNight(const CustomModeSettings& settings) {
+    if (!customUnlocked_ || !settings.isValid()) return false;
+    startNight(5);
+    customMode_ = true;
+    totalPower_ = settings.totalPower;
+    power_.reset(settings);
+    ai_.reset(settings);
+    return true;
+}
+
+bool GameWorld::startCustomNight(const CustomModeSettings& settings, std::uint32_t seed) {
+    if (!customUnlocked_ || !settings.isValid()) return false;
+    ai_.seed(seed);
+    return startCustomNight(settings);
+}
+
+bool GameWorld::saveProgress(std::ostream& output) const {
+    output << "TOKEN_PROGRESS_V1 " << customUnlocked_ << '\n';
+    return static_cast<bool>(output);
+}
+
+bool GameWorld::loadProgress(std::istream& input) {
+    std::string version;
+    int unlocked = -1;
+    if (!(input >> version >> unlocked) || version != "TOKEN_PROGRESS_V1" ||
+        (unlocked != 0 && unlocked != 1)) return false;
+    customUnlocked_ = customUnlocked_ || unlocked == 1;
+    return true;
 }
 
 void GameWorld::startNight(int night, std::uint32_t seed) {
@@ -130,6 +170,7 @@ void GameWorld::advanceStep() {
         }
         if (currentHour_ == 6) {
             state_ = GameState::Victory;
+            if (!customMode_ && night_ == 5) customUnlocked_ = true;
             emit(GameEventType::Victory);
             return;
         }
@@ -140,7 +181,10 @@ void GameWorld::advanceStep() {
 
         // 移动事件（DouBao 移动附带声响）
         for (int id : ai_.movedIds()) {
-            const AnimatronicState& actor = ai_.states()[id];
+            const auto found = std::find_if(ai_.states().begin(), ai_.states().end(),
+                [id](const AnimatronicState& actor) { return actor.id == id; });
+            if (found == ai_.states().end()) continue;
+            const AnimatronicState& actor = *found;
             emit(GameEventType::AnimatronicMoved, id, actor.room);
             if (actor.type == AnimatronicType::DouBao) emit(GameEventType::Noise, id);
         }
@@ -173,6 +217,9 @@ GameSnapshot GameWorld::snapshot() const {
     s.night = night_;
     s.hour = currentHour_;
     s.power = power_.level();
+    s.totalPower = totalPower_;
+    s.customMode = customMode_;
+    s.customModeUnlocked = customUnlocked_;
     s.leftDoorClosed = leftDoorClosed_;
     s.rightDoorClosed = rightDoorClosed_;
     s.leftDoorArmed = leftArmTimer_ >= kInterceptArmTime;

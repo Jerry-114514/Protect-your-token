@@ -1,4 +1,5 @@
 #include "GameWorld.h"
+#include <sstream>
 
 #include <cmath>
 #include <iostream>
@@ -167,7 +168,108 @@ void testNightFiveDefense() {
               << static_cast<int>(snapshot.state) << ", " << snapshot.power << " token remaining\n";
     require(snapshot.state == GameState::Victory && snapshot.power > 0.f,
             "Timed use of both doors did not reach dawn with power");
+    require(world.customModeUnlocked(), "Night five victory did not unlock custom mode");
     require(hasEvent(world.drainEvents(), GameEventType::Noise, 3), "DouBao never emitted a sound");
+}
+void testCustomMode() {
+    GameWorld world;
+    CustomModeSettings settings;
+    require(!world.startCustomNight(settings, 42), "Locked custom mode started");
+    require(!world.enterCheatCode("114514x"), "Wrong code unlocked custom mode");
+    require(world.enterCheatCode("114514"), "Cheat code failed");
+    for (auto& ai : settings.ai) ai.enabled = false;
+    settings.totalPower = 200.f;
+    settings.drainMultiplier = 2.f;
+    require(world.startCustomNight(settings, 42), "Valid custom mode rejected");
+    world.update(10.f);
+    require(world.snapshot().animatronics.empty(), "Disabled AI spawned");
+    require(std::abs(world.snapshot().power - 197.f) < 0.001f, "Custom power drain ignored");
+    require(world.snapshot().customMode && world.snapshot().totalPower == 200.f,
+            "Custom mode snapshot missing settings");
+
+    const auto before = world.snapshot();
+    settings.ai[0].moveSpeed = std::numeric_limits<float>::quiet_NaN();
+    require(!world.startCustomNight(settings, 0), "NaN speed accepted");
+    require(world.snapshot().power == before.power, "Invalid start reset the active game");
+    settings.ai[0].moveSpeed = 1.f;
+    settings.totalPower = -1.f;
+    require(!world.startCustomNight(settings), "Negative power accepted");
+    settings.totalPower = 100.f;
+    settings.drainMultiplier = std::numeric_limits<float>::infinity();
+    require(!world.startCustomNight(settings), "Infinite drain accepted");
+    settings.drainMultiplier = 0.f;
+    settings.ai[0].restSeconds = -1.f;
+    require(!world.startCustomNight(settings), "Negative rest accepted");
+    settings.ai[0].restSeconds = 0.f;
+    require(world.startCustomNight(settings), "Zero drain rejected");
+    world.update(360.f);
+    require(world.snapshot().state == GameState::Victory && world.snapshot().power == 100.f,
+            "Zero drain or empty roster failed");
+    settings.totalPower = 0.f;
+    require(world.startCustomNight(settings), "Zero initial power rejected");
+    world.update(1.f);
+    require(world.snapshot().state == GameState::PowerOutage, "Zero power did not disable defenses");
+
+    std::stringstream progress;
+    require(world.saveProgress(progress), "Progress save failed");
+    GameWorld restored;
+    require(restored.loadProgress(progress) && restored.customModeUnlocked(), "Unlock did not persist");
+    std::istringstream corrupt("TOKEN_PROGRESS_V1 2");
+    require(!restored.loadProgress(corrupt) && restored.customModeUnlocked(), "Bad save changed progress");
+    restored.startNight(1);
+    require(!restored.snapshot().customMode && restored.snapshot().totalPower == 100.f &&
+            restored.snapshot().animatronics.size() == 1, "Normal night inherited custom settings");
+
+    // Sparse roster must preserve stable character IDs in movement and intrusion events.
+    settings.totalPower = 1000.f;
+    settings.ai[4].enabled = true;
+    settings.ai[4].moveSpeed = 2.f;
+    require(world.startCustomNight(settings, 42), "DeepSeek-only mode rejected");
+    world.update(32.25f); // 15 + 12 + 3 * (3.5 / 2)
+    require(hasEvent(world.drainEvents(), GameEventType::JumpscareTriggered, 4),
+            "Custom vent speed or sparse ID routing failed");
+    settings.ai[4].restSeconds = 10.f;
+    require(world.startCustomNight(settings, 42), "DeepSeek rest rejected");
+    world.update(15.f);
+    require(!world.snapshot().deepSeekHumming, "DeepSeek rest did not delay activation");
+    world.update(10.f);
+    require(world.snapshot().deepSeekHumming, "DeepSeek failed after resting");
+    world.update(12.f + 35.f);
+    require(world.snapshot().state == GameState::Playing, "Vent rest ignored");
+    world.update(0.25f);
+    require(hasEvent(world.drainEvents(), GameEventType::JumpscareTriggered, 4),
+            "Vent rest timing failed");
+
+    settings.ai[4].enabled = false;
+    settings.ai[3].enabled = true;
+    settings.ai[3].moveSpeed = 10.f;
+    require(world.startCustomNight(settings, 42), "DouBao-only mode rejected");
+    world.update(2.f);
+    require(hasEvent(world.drainEvents(), GameEventType::Noise, 3), "Sparse DouBao sound event failed");
+
+    AnimatronicAI fast;
+    AnimatronicAI slow;
+    AnimatronicAI resting;
+    settings.ai[3].enabled = false;
+    settings.ai[1].enabled = true;
+    settings.ai[1].moveSpeed = 10.f;
+    fast.seed(42);
+    fast.reset(settings);
+    settings.ai[1].moveSpeed = 0.1f;
+    slow.seed(42);
+    slow.reset(settings);
+    settings.ai[1].moveSpeed = 10.f;
+    settings.ai[1].restSeconds = 100.f;
+    resting.seed(42);
+    resting.reset(settings);
+    for (int tick = 0; tick < 4 * 32; ++tick) {
+        fast.update(1.f / 32.f, 0.f, -1, false, false);
+        slow.update(1.f / 32.f, 0.f, -1, false, false);
+        resting.update(1.f / 32.f, 0.f, -1, false, false);
+    }
+    require(fast.states().front().room > resting.states().front().room &&
+            resting.states().front().room == 1 && slow.states().front().room == 0,
+            "Per-AI speed or rest ignored");
 }
 } // namespace
 
@@ -177,6 +279,7 @@ int main() {
         testDoorAndOutage();
         testDeepSeek();
         testNightFiveDefense();
+        testCustomMode();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

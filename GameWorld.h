@@ -7,12 +7,20 @@
 
 #include <cstdint>
 #include <vector>
+#include <iosfwd>
+#include <string_view>
 
 // 游戏世界：串起各子系统，跑状态机 + 时间 + 事件
 class GameWorld {
 public:
     void startNight(int night);
     void startNight(int night, std::uint32_t seed);
+    bool enterCheatCode(std::string_view code);
+    bool customModeUnlocked() const { return customUnlocked_; }
+    bool startCustomNight(const CustomModeSettings& settings);
+    bool startCustomNight(const CustomModeSettings& settings, std::uint32_t seed);
+    bool saveProgress(std::ostream& output) const;
+    bool loadProgress(std::istream& input);
     void handleCommand(const Command& cmd);
     void update(float dt);
 
@@ -27,6 +35,9 @@ private:
 
     GameState state_ = GameState::NightIntro;
     int night_ = 1;
+    bool customMode_ = false;
+    bool customUnlocked_ = false;
+    float totalPower_ = 100.f;
     float nightElapsed_ = 0.f;
     double pendingTime_ = 0.0;
     int currentHour_ = 0;

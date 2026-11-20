@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Types.h"
+#include "CustomMode.h"
 
 #include <cstdint>
 #include <random>
@@ -10,6 +11,7 @@
 class AnimatronicAI {
 public:
     void reset(int night);
+    void reset(const CustomModeSettings& settings);
     void seed(std::uint32_t value) { rng_.seed(value); }
     void update(float dt, float nightElapsed, int watchedRoom,
                 bool leftDoorArmed, bool rightDoorArmed);
@@ -30,19 +32,21 @@ public:
     bool applyBasin(int watchedRoom); // 摄像头正对 DeepSeek 时带铁盆成功返回 true（暂缓后仍会再次行动）
 
     static constexpr int kPathLength = 5;      // 房间 0..4，4 = 到入口
-    static constexpr int kMaxAnimatronics = 5; // 5 个角色：夜 1~5 逐个登场
+    static constexpr int kMaxAnimatronics=kAnimatronicCount;
 
 private:
     enum class DeepSeekPhase { Dormant, Humming, Neutralized, Crawling };
 
     void updateDeepSeek(float dt, float nightElapsed);
     void startHumming(AnimatronicState& ds);
+    bool claudeGroupAtDoor() const;
 
     std::vector<AnimatronicState> states_;
     std::vector<float> moveTimers_;    // 每个玩偶自己的移动计时
     std::vector<float> retreatTimers_; // 每个玩偶自己的僵持计时
     std::vector<float> attackTimers_;  // 到门口后留给玩家的应对时间
     std::mt19937 rng_{std::random_device{}()};
+    CustomModeSettings settings_;
 
     float aggression_ = 0.3f; // 每次尝试成功前进的概率，随 night 上升
 
@@ -63,4 +67,6 @@ private:
     static constexpr float kNeutralizedDelayMax = 60.f;  // 带铁盆后最多多久再次行动（随机，<=1min）
     static constexpr float kDeepSeekCrawlInterval = 3.5f;
     static constexpr int kDeepSeekVentSteps = 3;
+    static constexpr int kStoryAnimatronics = 5;      // 正常夜推进登场的角色数（GPT..DeepSeek）
+    static constexpr float kFakeClaudeChance = 0.4f;  // 彩蛋每夜触发概率（Claude 登场后）
 };
