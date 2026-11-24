@@ -84,12 +84,15 @@ inline const char* animatronicName(AnimatronicType type) {
 
 constexpr int kAnimatronicCount = static_cast<int>(AnimatronicType::Count);
 
+// 玩偶前进路线上的房间数：房间 0..kPathLength-1，kPathLength-1 = 到门口/入口
+constexpr int kPathLength = 5;
+
 // 单个ai的当前状态（渲染层据此决定画谁、画在哪）
 struct AnimatronicState {
     int id = 0;
     AnimatronicType type = AnimatronicType::GPT;
     Route route = Route::LeftDoor; // 走左门/右门/管道
-    int room = 0;//距离房间的距离，0=在门口
+    int room = 0;//房间 0..kPathLength-1，kPathLength-1=门口
     bool atDoor = false;           // 已到入口（门 / 管道口）
 };
 
@@ -123,6 +126,10 @@ struct GameSnapshot {
     bool deepSeekHumming = false;//哼歌
     bool deepSeekCrawling = false;//爬行
     bool deepSeekNeutralized = false;//被带铁盆
+
+    // DouBao 特殊阶段
+    bool douBaoDashing = false; // 第二阶段：冲刺中
+    float douBaoUnseal = 0.f;   // 第一阶段解封进度 0..1
 
     std::vector<AnimatronicState> animatronics;
 };

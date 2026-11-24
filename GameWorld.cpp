@@ -177,7 +177,8 @@ void GameWorld::advanceStep() {
 
         const int watchedRoom = cameras_.isOpen() ? cameras_.current() : -1;
         ai_.update(dt, nightElapsed_, watchedRoom,
-                   leftArmTimer_ >= kInterceptArmTime, rightArmTimer_ >= kInterceptArmTime);
+                   leftArmTimer_ >= kInterceptArmTime, rightArmTimer_ >= kInterceptArmTime,
+                   leftDoorClosed_, rightDoorClosed_);
 
         // 移动事件（DouBao 移动附带声响）
         for (int id : ai_.movedIds()) {
@@ -233,6 +234,8 @@ GameSnapshot GameWorld::snapshot() const {
     s.deepSeekHumming = ai_.isDeepSeekHumming();
     s.deepSeekCrawling = ai_.isDeepSeekCrawling();
     s.deepSeekNeutralized = ai_.isDeepSeekNeutralized();
+    s.douBaoDashing = ai_.douBaoDashing();
+    s.douBaoUnseal = ai_.douBaoUnseal();
     s.animatronics = ai_.states();
     return s;
 }
