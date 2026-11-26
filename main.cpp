@@ -45,10 +45,8 @@ const char* routeTag(Route r) {
     return "?";
 }
 
-const char* doorState(bool armed, bool closed) {
-    if (armed) return "ARMED";
-    if (closed) return "arming";
-    return "open";
+const char* doorState(bool closed) {
+    return closed ? "closed" : "open";
 }
 
 } // namespace
@@ -131,8 +129,8 @@ int main(int argc, char** argv) {
             std::cout << "t=" << t << "s  " << stateName(snap.state)
                       << "  hour=" << snap.hour
                       << "  power=" << static_cast<int>(snap.power)
-                      << "  L=" << doorState(snap.leftDoorArmed, snap.leftDoorClosed)
-                      << "  R=" << doorState(snap.rightDoorArmed, snap.rightDoorClosed)
+                      << "  L=" << doorState(snap.leftDoorClosed)
+                      << "  R=" << doorState(snap.rightDoorClosed)
                       << "  det=" << (snap.leftDetectOn ? "L" : "") << (snap.rightDetectOn ? "R" : "")
                       << "  cam=" << snap.currentCamera;
             if (snap.leftDoorAI)  std::cout << "  [LEFT DOOR AI!]";

@@ -13,9 +13,7 @@ struct AIContext {
     float dt = 0.f;               // 固定逻辑步长（秒）
     float nightElapsed = 0.f;     // 本夜累计秒数
     int watchedRoom = -1;         // 摄像头正对房间，-1 表示没在看
-    bool leftDoorArmed = false;   // 左门拦截已生效（关闭 >= 3 秒）
-    bool rightDoorArmed = false;  // 右门拦截已生效
-    bool leftDoorClosed = false;  // 左门处于关闭状态（DouBao 冲刺判定用）
+    bool leftDoorClosed = false;  // 左门处于关闭状态
     bool rightDoorClosed = false; // 右门处于关闭状态
     bool claudeGroupAtDoor = false; // 已有 Claude/FakeClaude 守在门口
     float aggression = 0.3f;      // 每次尝试前进成功的概率
@@ -38,8 +36,9 @@ public:
 
 protected:
     void markMoved() { moved_ = true; }
-    bool blockedByDoor(bool leftArmed, bool rightArmed) const {
-        return state_.route == Route::LeftDoor ? leftArmed : rightArmed;
+    // 该玩偶路线上对应的门是否处于关闭状态
+    bool doorClosed(bool leftClosed, bool rightClosed) const {
+        return state_.route == Route::LeftDoor ? leftClosed : rightClosed;
     }
 
     AnimatronicState state_;

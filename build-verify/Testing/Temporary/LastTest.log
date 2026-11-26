@@ -1,0 +1,19 @@
+Start testing: Nov 26 18:56 中国标准时间
+----------------------------------------------------------
+1/1 Testing: game_backend_tests
+1/1 Test: game_backend_tests
+Command: "D:/Desktop/VS Code Project/CMake/CMake test/build-verify/game_backend_tests.exe"
+Directory: D:/Desktop/VS Code Project/CMake/CMake test/build-verify
+"game_backend_tests" start time: Nov 26 18:56 中国标准时间
+Output:
+----------------------------------------------------------
+Night 5 seed 42: hour 6, state 5, 20.1 token remaining
+<end of output>
+Test time =   0.05 sec
+----------------------------------------------------------
+Test Passed.
+"game_backend_tests" end time: Nov 26 18:56 中国标准时间
+"game_backend_tests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 26 18:56 中国标准时间

@@ -44,8 +44,6 @@ private:
 
     bool leftDoorClosed_ = false;
     bool rightDoorClosed_ = false;
-    float leftArmTimer_ = 0.f;
-    float rightArmTimer_ = 0.f;
     bool leftDetectOn_ = false;
     bool rightDetectOn_ = false;
 
@@ -64,5 +62,4 @@ private:
     static constexpr float kHourDuration = 60.f;      // 每小时秒数（demo 取短）
     static constexpr float kStep = 1.f / 32.f;        // 固定逻辑步长（秒）
     static constexpr float kJumpscareDuration = 3.f;
-    static constexpr float kInterceptArmTime = 3.f;   // 拦截生效需要 3 秒
 };

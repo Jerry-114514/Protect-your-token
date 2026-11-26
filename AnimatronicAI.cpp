@@ -71,7 +71,6 @@ void AnimatronicAI::reset(const CustomModeSettings& settings) {
 }
 
 void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
-                           bool leftDoorArmed, bool rightDoorArmed,
                            bool leftDoorClosed, bool rightDoorClosed) {
     movedIds_.clear();
     reachedPlayer_ = false;
@@ -81,8 +80,6 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
     ctx.dt = dt;
     ctx.nightElapsed = nightElapsed;
     ctx.watchedRoom = watchedRoom;
-    ctx.leftDoorArmed = leftDoorArmed;
-    ctx.rightDoorArmed = rightDoorArmed;
     ctx.leftDoorClosed = leftDoorClosed;
     ctx.rightDoorClosed = rightDoorClosed;
     ctx.aggression = aggression_;

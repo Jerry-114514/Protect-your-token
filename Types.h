@@ -109,8 +109,6 @@ struct GameSnapshot {
     // 拦截系统（门）
     bool leftDoorClosed = false;
     bool rightDoorClosed = false;
-    bool leftDoorArmed = false;  // 拦截已生效（开启 >= 3 秒）
-    bool rightDoorArmed = false;
 
     // 检测系统
     bool leftDetectOn = false;

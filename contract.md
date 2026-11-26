@@ -61,8 +61,8 @@ NightIntro → Playing → PowerOutage ─┐
 - 命令类型见 `CommandType`；`SelectCamera` 用 `Command::cameraId` 指定摄像头。
 
 ### 6. 拦截系统（门）
-- 门需**持续开启 3 秒**（`kInterceptArmTime`）才生效（`leftArmTimer_ >= kInterceptArmTime`）。
-- 重新开启（关闭→再打开）会**重置计时**（`leftArmTimer_ = 0.f`）。
+- 门路 AI 到达门口后停留 `kDoorWait`（默认 5 秒），时间到检查该路线的门是否关闭：关闭则成功防御（AI 退回），未关闭则入侵（触发 jumpscare）。
+- 分身（FakeClaude）始终不入侵，停留时间到即离开。
 - 切换门状态发 `GameEventType::DoorSound`。
 
 ### 7. 快照与事件（逻辑层 → 表现层）

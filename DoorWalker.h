@@ -3,7 +3,8 @@
 #include "Animatronic.h"
 
 // 走门类玩偶（GPT / Claude / Qwen / FakeClaude）的公共逻辑：
-// 周期性尝试前进，到门口后等待，门未拦截则入侵。
+// 周期性尝试前进，到门口后停留 kDoorWait 秒，届时检查门是否关闭：
+// 关闭则成功防御（退回），未关闭则入侵（分身始终不入侵，届时离开）。
 class DoorWalker : public Animatronic {
 public:
     void reset(const CustomAISettings& settings) override {
@@ -12,38 +13,25 @@ public:
         state_.atDoor = false;
         reachedPlayer_ = false;
         moveTimer_ = kMoveIntervalMin / settings_.moveSpeed;
-        retreatTimer_ = 0.f;
         attackTimer_ = 0.f;
     }
 
     void update(const AIContext& ctx) override {
         const float dt = ctx.dt;
-        const bool blocked = blockedByDoor(ctx.leftDoorArmed, ctx.rightDoorArmed);
 
         if (state_.atDoor) {
             attackTimer_ -= dt;
-            if (!blocked) {
-                retreatTimer_ = kRetreatDelay;
-                if (attackTimer_ <= 0.f && realAI()) {
-                    reachedPlayer_ = true;   // 门没拦住，入侵
-                } else if (attackTimer_ <= 0.f && !realAI()) {
-                    // 分身：不入侵，退回远处
+            if (attackTimer_ <= 0.f) {
+                const bool closed = doorClosed(ctx.leftDoorClosed, ctx.rightDoorClosed);
+                if (realAI() && !closed) {
+                    reachedPlayer_ = true;   // 停留时间到，门没关 → 入侵
+                } else {
+                    // 门关着防御成功；分身伪装后离开
                     state_.room = kPathLength - 3;
                     state_.atDoor = false;
-                    attackTimer_ = kAttackDelay;
-                    retreatTimer_ = kRetreatDelay;
-                    moveTimer_ = kMoveIntervalMin / settings_.moveSpeed;
+                    moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds;
                     markMoved();
                 }
-                return;
-            }
-            retreatTimer_ -= dt;
-            if (retreatTimer_ <= 0.f) {
-                // 连续拦截 3 秒，退回
-                state_.room = kPathLength - 3;
-                state_.atDoor = false;
-                moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds;
-                markMoved();
             }
             return;
         }
@@ -69,8 +57,7 @@ public:
             if (state_.room >= kPathLength - 1) {
                 state_.room = kPathLength - 1;
                 state_.atDoor = true;
-                retreatTimer_ = kRetreatDelay;
-                attackTimer_ = kAttackDelay;
+                attackTimer_ = kDoorWait;
             }
         }
     }
@@ -82,11 +69,9 @@ protected:
 
 private:
     float moveTimer_ = 0.f;
-    float retreatTimer_ = 0.f;
     float attackTimer_ = 0.f;
 
     static constexpr float kMoveIntervalMin = 4.f;
     static constexpr float kMoveIntervalMax = 6.f;
-    static constexpr float kRetreatDelay = 3.f;  // 被门挡住后多久退回
-    static constexpr float kAttackDelay = 5.f;   // 到门口后多久能够入侵
+    static constexpr float kDoorWait = 5.f;   // 到门口后停留多久，再检查门是否关闭
 };

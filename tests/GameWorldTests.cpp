@@ -55,15 +55,23 @@ void testDoorAndOutage() {
     for (int tick = 0; tick < 150 * 32 && !world.snapshot().rightDoorAI; ++tick)
         world.update(1.f / 32.f);
     require(world.snapshot().rightDoorAI, "Detector never saw GPT");
-    world.update(1.f); // One second of player reaction time
     world.handleCommand({CommandType::ToggleRightDoor});
-    world.update(2.96875f);
-    require(!world.snapshot().rightDoorArmed, "Door armed before 3 seconds");
-    world.update(0.03125f);
-    require(world.snapshot().rightDoorArmed, "Door failed to arm at 3 seconds");
-    world.update(3.f);
+    world.update(5.f + 1.f / 32.f);
     require(world.snapshot().state == GameState::Playing && !world.snapshot().rightDoorAI,
-            "Armed door failed to repel GPT");
+            "Closed door failed to repel GPT after the wait");
+
+    // 门开着时，停留时间到应触发入侵
+    world.startNight(1, 42);
+    world.handleCommand({CommandType::ToggleRightDetect});
+    for (int tick = 0; tick < 150 * 32 && !world.snapshot().rightDoorAI; ++tick)
+        world.update(1.f / 32.f);
+    require(world.snapshot().rightDoorAI, "Detector never saw GPT (open-door case)");
+    world.update(5.f + 1.f / 32.f);
+    require(world.snapshot().state == GameState::Jumpscare ||
+            world.snapshot().state == GameState::GameOver,
+            "Open door did not let GPT in after the wait");
+    require(hasEvent(world.drainEvents(), GameEventType::JumpscareTriggered, 0),
+            "Missing GPT attack on the open door");
 
     world.startNight(1, 42);
     world.handleCommand({CommandType::ToggleLeftDoor});
@@ -75,8 +83,8 @@ void testDoorAndOutage() {
     world.update(280.f);
     const auto outage = world.snapshot();
     require(outage.state == GameState::PowerOutage, "Expected outage");
-    require(!outage.leftDoorClosed && !outage.rightDoorClosed && !outage.leftDoorArmed &&
-            !outage.rightDoorArmed && !outage.leftDetectOn && !outage.rightDetectOn &&
+    require(!outage.leftDoorClosed && !outage.rightDoorClosed &&
+            !outage.leftDetectOn && !outage.rightDetectOn &&
             !outage.cameraOpen, "Outage left defenses active");
     require(hasEvent(world.drainEvents(), GameEventType::PowerOut), "Missing outage event");
     world.handleCommand({CommandType::OpenCamera});

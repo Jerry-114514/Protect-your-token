@@ -25,7 +25,6 @@ public:
     void reset(const CustomModeSettings& settings);
     void seed(std::uint32_t value) { rng_.seed(value); }
     void update(float dt, float nightElapsed, int watchedRoom,
-                bool leftDoorArmed, bool rightDoorArmed,
                 bool leftDoorClosed = false, bool rightDoorClosed = false);
 
     bool reachedPlayer() const { return reachedPlayer_; }

@@ -19,7 +19,8 @@ private:
     double cameraDrain_=kCameraDrain;
 
 
-    // 每秒消耗（可调平衡）
+    // 每秒消耗（可调平衡）（默认参数）
+    
     static constexpr double kDoorDrain   = 0.10; // 每扇拦截中的门
     static constexpr double kDetectDrain = 0.07; // 每侧检测系统
     static constexpr double kCameraDrain = 0.05; // 开着摄像头时

@@ -15,8 +15,6 @@ void GameWorld::startNight(int night) {
     currentHour_ = 0;
     leftDoorClosed_ = false;
     rightDoorClosed_ = false;
-    leftArmTimer_ = 0.f;
-    rightArmTimer_ = 0.f;
     leftDetectOn_ = false;
     rightDetectOn_ = false;
     jumpscareTimer_ = 0.f;
@@ -90,12 +88,10 @@ void GameWorld::handleCommand(const Command& cmd) {
     switch (cmd.type) {
     case CommandType::ToggleLeftDoor:
         leftDoorClosed_ = !leftDoorClosed_;
-        if (!leftDoorClosed_) leftArmTimer_ = 0.f; // 重开要重新等 3 秒
         emit(GameEventType::DoorSound);
         break;
     case CommandType::ToggleRightDoor:
         rightDoorClosed_ = !rightDoorClosed_;
-        if (!rightDoorClosed_) rightArmTimer_ = 0.f;
         emit(GameEventType::DoorSound);
         break;
     case CommandType::ToggleLeftDetect:
@@ -124,8 +120,6 @@ void GameWorld::handleCommand(const Command& cmd) {
 void GameWorld::disableDefenses() {
     leftDoorClosed_ = false;
     rightDoorClosed_ = false;
-    leftArmTimer_ = 0.f;
-    rightArmTimer_ = 0.f;
     leftDetectOn_ = false;
     rightDetectOn_ = false;
     cameras_.close();
@@ -152,8 +146,6 @@ void GameWorld::advanceStep() {
         nightElapsed_ += dt;
 
         if (state_ == GameState::Playing) {
-            if (leftDoorClosed_) leftArmTimer_ += dt;
-            if (rightDoorClosed_) rightArmTimer_ += dt;
             power_.update(dt, leftDoorClosed_, rightDoorClosed_,
                           leftDetectOn_, rightDetectOn_, cameras_.isOpen());
             if (power_.isOut()) {
@@ -176,9 +168,7 @@ void GameWorld::advanceStep() {
         }
 
         const int watchedRoom = cameras_.isOpen() ? cameras_.current() : -1;
-        ai_.update(dt, nightElapsed_, watchedRoom,
-                   leftArmTimer_ >= kInterceptArmTime, rightArmTimer_ >= kInterceptArmTime,
-                   leftDoorClosed_, rightDoorClosed_);
+        ai_.update(dt, nightElapsed_, watchedRoom, leftDoorClosed_, rightDoorClosed_);
 
         // 移动事件（DouBao 移动附带声响）
         for (int id : ai_.movedIds()) {
@@ -223,8 +213,6 @@ GameSnapshot GameWorld::snapshot() const {
     s.customModeUnlocked = customUnlocked_;
     s.leftDoorClosed = leftDoorClosed_;
     s.rightDoorClosed = rightDoorClosed_;
-    s.leftDoorArmed = leftArmTimer_ >= kInterceptArmTime;
-    s.rightDoorArmed = rightArmTimer_ >= kInterceptArmTime;
     s.leftDetectOn = leftDetectOn_;
     s.rightDetectOn = rightDetectOn_;
     s.leftDoorAI = leftDetectOn_ && ai_.isAtDoor(Route::LeftDoor);
