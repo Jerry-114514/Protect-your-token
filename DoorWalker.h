@@ -9,7 +9,7 @@ class DoorWalker : public Animatronic {
 public:
     void reset(const CustomAISettings& settings) override {
         settings_ = settings;
-        state_.room = 0;
+        state_.room = kInitialRoom;
         state_.atDoor = false;
         reachedPlayer_ = false;
         moveTimer_ = kMoveIntervalMin / settings_.moveSpeed;
@@ -27,7 +27,7 @@ public:
                     reachedPlayer_ = true;   // 停留时间到，门没关 → 入侵
                 } else {
                     // 门关着防御成功；分身伪装后离开
-                    state_.room = kPathLength - 3;
+                    state_.room = kInitialRoom;  // 成功防御后退回初始房间
                     state_.atDoor = false;
                     moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds;
                     markMoved();
@@ -71,7 +71,8 @@ private:
     float moveTimer_ = 0.f;
     float attackTimer_ = 0.f;
 
-    static constexpr float kMoveIntervalMin = 4.f;
-    static constexpr float kMoveIntervalMax = 6.f;
+    static constexpr int kInitialRoom = 0;    // 初始/出生房间
+    static constexpr float kMoveIntervalMin = 6.f;//最小移动间隔
+    static constexpr float kMoveIntervalMax = 10.f;//最大移动间隔
     static constexpr float kDoorWait = 5.f;   // 到门口后停留多久，再检查门是否关闭
 };

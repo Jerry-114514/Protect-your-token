@@ -1,7 +1,7 @@
 #pragma once
 #include "CustomMode.h"
 
-// 电力（预留 token）：基础消耗 + 每种系统额外消耗，归零则停电
+// 电力（预留 token）：每种系统额外消耗，归零则停电
 class PowerSystem {
 public:
     void reset();
