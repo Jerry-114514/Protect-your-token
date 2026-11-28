@@ -6,7 +6,12 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(game_backend STATIC Manipulate.cpp)
+add_library(game_backend STATIC
+    PowerSystem.cpp
+    CameraSystem.cpp
+    AnimatronicAI.cpp
+    GameWorld.cpp
+)
 target_include_directories(game_backend PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(game_backend PUBLIC cxx_std_17)
 

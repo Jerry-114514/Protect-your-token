@@ -1,7 +1,9 @@
-#include "Manipulate.h"
+#include "GameWorld.h"
 
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
+#include <string>
 
 namespace {
 
@@ -43,57 +45,93 @@ const char* routeTag(Route r) {
     return "?";
 }
 
-const char* doorState(bool armed, bool closed) {
-    if (armed) return "ARMED";
-    if (closed) return "arming";
-    return "open";
+const char* doorState(bool closed) {
+    return closed ? "closed" : "open";
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
+    const bool custom = argc > 1 && std::string(argv[1]) == "--custom";
     int night = 5;
-    if (argc > 1) night = std::atoi(argv[1]);
+    if (argc > 1 && !custom) night = std::atoi(argv[1]);
     if (night < 1) night = 1;
     if (night > 5) night = 5;
 
     GameWorld world;
-    world.startNight(night);
+    {
+        std::ifstream progress("token-progress.txt");
+        world.loadProgress(progress);
+    }
+    if (custom) {
+        if (!world.customModeUnlocked()) {
+            std::cout << "Custom mode locked. Enter cheat code: ";
+            std::string code;
+            if (!(std::cin >> code) || !world.enterCheatCode(code)) {
+                std::cerr << "Custom mode remains locked.\n";
+                return 1;
+            }
+            std::ofstream progress("token-progress.txt");
+            if (!world.saveProgress(progress)) {
+                std::cerr << "Unable to save unlock progress.\n";
+                return 1;
+            }
+        }
+        CustomModeSettings settings;
+        for (int id = 0; id < kAnimatronicCount; ++id) {
+            int enabled = 0;
+            auto& ai = settings.ai[id];
+            std::cout << animatronicName(static_cast<AnimatronicType>(id))
+                      << " enabled(0/1), speed(0.1..10), rest seconds(0..300): ";
+            if (!(std::cin >> enabled >> ai.moveSpeed >> ai.restSeconds) ||
+                (enabled != 0 && enabled != 1)) {
+                std::cerr << "Invalid AI settings.\n";
+                return 1;
+            }
+            ai.enabled = enabled == 1;
+        }
+        std::cout << "Total power(0..1000000), drain multiplier(0..100), "
+                  << "camera drain per second(0..100): ";
+        if (!(std::cin >> settings.totalPower >> settings.drainMultiplier >> settings.cameraDrain) ||
+            !world.startCustomNight(settings)) {
+            std::cerr << "Invalid custom settings.\n";
+            return 1;
+        }
+    } else {
+        world.startNight(night);
+    }
     std::cout << "=== Night " << night << " ("
               << world.snapshot().animatronics.size() << " animatronics) ===\n";
 
-    bool basinDone = false;
-
     // 演示：每 1 秒推进一帧
-    for (int t = 0; t < 400; ++t) {
-        if (t == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
+    for (int second = 0; second < 400; ++second) {
+        if (second == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
                       world.handleCommand({CommandType::ToggleRightDoor}); }
-        if (t == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
+        if (second == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
                       world.handleCommand({CommandType::ToggleRightDetect}); }
-        if (t == 8) world.handleCommand({CommandType::OpenCamera});
+        if (second == 8) world.handleCommand({CommandType::OpenCamera});
 
         world.update(1.0f);
 
         GameSnapshot snap = world.snapshot();
 
         // DeepSeek 开始哼歌 -> 在监控里找到它，带上铁盆
-        if (snap.deepSeekHumming && !basinDone) {
+        if (snap.deepSeekHumming) {
             int dsRoom = -1;
             for (const AnimatronicState& a : snap.animatronics)
                 if (a.type == AnimatronicType::DeepSeek) dsRoom = a.room;
             if (dsRoom >= 0) {
                 world.handleCommand({CommandType::SelectCamera, dsRoom});
                 world.handleCommand({CommandType::ApplyBasin});
-                basinDone = true;
             }
         }
 
-        if (t % 10 == 0) {
-            std::cout << "t=" << t << "s  " << stateName(snap.state)
+        if (second % 10 == 0) {
+            std::cout << stateName(snap.state)
                       << "  hour=" << snap.hour
                       << "  power=" << static_cast<int>(snap.power)
-                      << "  L=" << doorState(snap.leftDoorArmed, snap.leftDoorClosed)
-                      << "  R=" << doorState(snap.rightDoorArmed, snap.rightDoorClosed)
+                      << "  L=" << doorState(snap.leftDoorClosed)
+                      << "  R=" << doorState(snap.rightDoorClosed)
                       << "  det=" << (snap.leftDetectOn ? "L" : "") << (snap.rightDetectOn ? "R" : "")
                       << "  cam=" << snap.currentCamera;
             if (snap.leftDoorAI)  std::cout << "  [LEFT DOOR AI!]";
@@ -112,7 +150,11 @@ int main(int argc, char** argv) {
             std::cout << "  [event] " << eventName(e.type);
             if (e.animatronicId >= 0)
                 std::cout << " " << animatronicName(static_cast<AnimatronicType>(e.animatronicId));
-            if (e.room >= 0) std::cout << " room=" << e.room;
+            if (e.type == GameEventType::HourChanged) {
+                std::cout << " hour=" << e.room;
+            } else if (e.room >= 0) {
+                std::cout << " room=" << e.room;
+            }
             std::cout << "\n";
         }
 
@@ -121,6 +163,10 @@ int main(int argc, char** argv) {
     }
 
     GameSnapshot snap = world.snapshot();
+    if (world.customModeUnlocked()) {
+        std::ofstream progress("token-progress.txt");
+        if (!world.saveProgress(progress)) std::cerr << "Unable to save unlock progress.\n";
+    }
     std::cout << "\nEnd: " << stateName(snap.state)
               << "  hour=" << snap.hour
               << "  power=" << static_cast<int>(snap.power) << "\n";
