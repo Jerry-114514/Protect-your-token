@@ -1,6 +1,8 @@
 #pragma once
+// 头文件保护：防止重复包含
 
 #include "Animatronic.h"
+// 引入玩偶基类
 
 // DouBao：两阶段。
 // 第一阶段待在远处慢慢解封（看监控会减缓解封速率，不可逆）；
@@ -8,73 +10,77 @@
 class DouBao : public Animatronic {
 public:
     void reset(const CustomAISettings& settings) override {
-        settings_ = settings;
-        state_.id = static_cast<int>(AnimatronicType::DouBao);
-        state_.type = AnimatronicType::DouBao;
-        state_.route = Route::LeftDoor;
-        state_.room = kUnsealRoom;
-        state_.atDoor = false;
-        reachedPlayer_ = false;
-        phase_ = Phase::Sealing;
-        unseal_ = 0.f;
-        dashElapsed_ = 0.f;
-        startRoom_ = kUnsealRoom;
+        settings_ = settings;                            // 保存本角色配置
+        state_.id = static_cast<int>(AnimatronicType::DouBao); // 设角色 id
+        state_.type = AnimatronicType::DouBao;                 // 设角色类型
+        state_.route = Route::LeftDoor;                        // 走左门
+        state_.room = kUnsealRoom;                       // 出生在远处解封房间
+        state_.atDoor = false;                           // 尚未到门
+        reachedPlayer_ = false;                          // 尚未入侵
+        phase_ = Phase::Sealing;                         // 初始为解封阶段
+        unseal_ = 0.f;                                   // 解封进度清零
+        dashElapsed_ = 0.f;                              // 冲刺已用时清零
+        startRoom_ = kUnsealRoom;                        // 冲刺起点为远处房间
     }
 
     void update(const AIContext& ctx) override {
         if (phase_ == Phase::Sealing) {
-            float rate = ctx.dt / unsealDuration();
+            // 解封阶段：进度按时间增长，被看减速。
+            float rate = ctx.dt / unsealDuration();      // 本步解封速率
             if (ctx.watchedRoom == state_.room) rate *= kWatchedSlowFactor; // 看监控减缓解封
-            unseal_ += rate;
+            unseal_ += rate;                             // 累加解封进度
             if (unseal_ >= 1.f) {
-                unseal_ = 1.f;
-                phase_ = Phase::Dashing;
-                dashElapsed_ = 0.f;
-                startRoom_ = state_.room;
+                // 解封完成，进入冲刺阶段。
+                unseal_ = 1.f;                           // 进度封顶到 1
+                phase_ = Phase::Dashing;                 // 切到冲刺阶段
+                dashElapsed_ = 0.f;                      // 冲刺计时清零
+                startRoom_ = state_.room;                // 记录冲刺起点
             }
-            return;
+            return; // 解封阶段结束本步
         }
 
         // Phase::Dashing：3 秒内冲过剩余房间到达门口
-        dashElapsed_ += ctx.dt;
-        const float progress = dashElapsed_ / kDashDuration;
+        dashElapsed_ += ctx.dt;                          // 冲刺计时累加
+        const float progress = dashElapsed_ / kDashDuration; // 冲刺进度 0..1
         const int target = startRoom_ +
-            static_cast<int>(progress * (kPathLength - 1 - startRoom_));
+            static_cast<int>(progress * (kPathLength - 1 - startRoom_)); // 线性插值目标房间
         if (target > state_.room) {
-            state_.room = target;
-            markMoved();                 // 冲刺中发出声响
+            state_.room = target;                        // 前进到目标房间
+            markMoved();                                 // 冲刺中发出声响
         }
         if (progress >= 1.f) {
-            state_.room = kPathLength - 1;
-            state_.atDoor = true;
+            // 冲达门口，立即检查门。
+            state_.room = kPathLength - 1;               // 固定到最末格
+            state_.atDoor = true;                        // 已到门口
             if (!ctx.leftDoorClosed) {
                 reachedPlayer_ = true;   // 没关门 → 入侵
             } else {
                 // 被关上的门挡住：退回远处，解封进度清零，重新开始
-                state_.room = kUnsealRoom;
-                state_.atDoor = false;
-                phase_ = Phase::Sealing;
-                unseal_ = 0.f;
-                dashElapsed_ = 0.f;
-                markMoved();
+                state_.room = kUnsealRoom;               // 退回远处
+                state_.atDoor = false;                   // 离开门口
+                phase_ = Phase::Sealing;                 // 回到解封阶段
+                unseal_ = 0.f;                           // 解封进度清零
+                dashElapsed_ = 0.f;                      // 冲刺计时清零
+                markMoved();                             // 退回也算一次移动（触发声响）
             }
         }
     }
 
-    bool dashing() const { return phase_ == Phase::Dashing; }
-    float unseal() const { return unseal_; }
+    bool dashing() const { return phase_ == Phase::Dashing; } // 是否在冲刺（渲染层提示用）
+    float unseal() const { return unseal_; }                 // 解封进度 0..1
 
 private:
-    enum class Phase { Sealing, Dashing };
+    enum class Phase { Sealing, Dashing }; // 两阶段：解封 / 冲刺
 
+    // 解封总时长 = 基础 30 秒 / 速度倍率 + 休息秒数。
     float unsealDuration() const {
         return kUnsealDuration / settings_.moveSpeed + settings_.restSeconds;
     }
 
-    Phase phase_ = Phase::Sealing;
-    float unseal_ = 0.f;
-    float dashElapsed_ = 0.f;
-    int startRoom_ = kUnsealRoom;
+    Phase phase_ = Phase::Sealing;   // 当前阶段
+    float unseal_ = 0.f;             // 解封进度 0..1
+    float dashElapsed_ = 0.f;        // 冲刺已用秒数
+    int startRoom_ = kUnsealRoom;    // 冲刺起点房间
 
     static constexpr int kUnsealRoom = 0;            // 解封阶段待在远处（房间 0）
     static constexpr float kUnsealDuration = 30.f;   // 基础解封时长（moveSpeed=1）

@@ -1,96 +1,102 @@
 #pragma once
+// 头文件保护：防止重复包含
 
 #include "Animatronic.h"
+// 引入玩偶基类
 
 // DeepSeek：走管道。哼歌 → 限时带铁盆（Neutralized）或超时爬管道（不可拦截）。
 class DeepSeek : public Animatronic {
 public:
     void reset(const CustomAISettings& settings) override {
-        settings_ = settings;
-        state_.id = static_cast<int>(AnimatronicType::DeepSeek);
-        state_.type = AnimatronicType::DeepSeek;
-        state_.route = Route::Vent;
-        state_.room = 0;
-        state_.atDoor = false;
-        reachedPlayer_ = false;
-        phase_ = Phase::Dormant;
-        humTimer_ = 0.f;
-        crawlTimer_ = 0.f;
-        neutralizedTimer_ = 0.f;
-        ventSteps_ = 0;
+        settings_ = settings;                            // 保存本角色配置
+        state_.id = static_cast<int>(AnimatronicType::DeepSeek); // 设角色 id
+        state_.type = AnimatronicType::DeepSeek;               // 设角色类型
+        state_.route = Route::Vent;                            // 走管道
+        state_.room = 0;                                 // 初始房间
+        state_.atDoor = false;                           // 尚未到入口
+        reachedPlayer_ = false;                          // 尚未入侵
+        phase_ = Phase::Dormant;                         // 初始静默
+        humTimer_ = 0.f;                                 // 哼歌计时清零
+        crawlTimer_ = 0.f;                               // 爬行计时清零
+        neutralizedTimer_ = 0.f;                         // 扣盆后等待计时清零
+        ventSteps_ = 0;                                  // 已爬管道段数清零
     }
 
     void update(const AIContext& ctx) override {
+        // 每段管道爬行间隔 = 基础间隔 / 速度 + 休息。
         const float crawlInterval = kCrawlInterval / settings_.moveSpeed + settings_.restSeconds;
 
         switch (phase_) {
         case Phase::Dormant:
+            // 到点（开局延迟 + 休息）后开始哼歌。
             if (ctx.nightElapsed >= kHummingDelay + settings_.restSeconds) {
-                startHumming();
+                startHumming(); // 开始哼歌
             }
             break;
 
         case Phase::Humming:
-            humTimer_ -= ctx.dt;
+            humTimer_ -= ctx.dt;                        // 哼歌窗口递减
             if (humTimer_ <= 0.f) {
                 // 没处理掉：开始爬管道进攻，不可拦截
-                phase_ = Phase::Crawling;
-                crawlTimer_ = 0.f;
-                state_.atDoor = false;
-                state_.room = 0;
+                phase_ = Phase::Crawling;                // 切到爬行
+                crawlTimer_ = 0.f;                       // 爬行计时清零
+                state_.atDoor = false;                   // 不在门口
+                state_.room = 0;                         // 回到管道起点
             }
             break;
 
         case Phase::Crawling:
-            crawlTimer_ += ctx.dt;
+            crawlTimer_ += ctx.dt;                       // 爬行计时累加
             if (crawlTimer_ >= crawlInterval) {
-                crawlTimer_ -= crawlInterval;
-                ++ventSteps_;
-                state_.room = ventSteps_;
-                markMoved();
+                crawlTimer_ -= crawlInterval;            // 扣掉一段的时长
+                ++ventSteps_;                            // 爬过一段
+                state_.room = ventSteps_;                // 位置更新为已爬段数
+                markMoved();                             // 标记移动
                 if (ventSteps_ == kVentSteps) {
-                    state_.room = kPathLength - 1;
-                    reachedPlayer_ = true;   // 不可拦截
+                    state_.room = kPathLength - 1;       // 到达玩家
+                    reachedPlayer_ = true;               // 不可拦截
                 }
             }
             break;
 
         case Phase::Neutralized:
-            neutralizedTimer_ -= ctx.dt;
-            if (neutralizedTimer_ <= 0.f) startHumming();
+            neutralizedTimer_ -= ctx.dt;                 // 扣盆后等待递减
+            if (neutralizedTimer_ <= 0.f) startHumming(); // 到点再次哼歌
             break;
         }
     }
 
+    // 扣铁盆：只有哼歌阶段且摄像头正对其藏身房间才算成功。
     bool applyBasin(int watchedRoom) {
-        if (phase_ != Phase::Humming) return false;
-        if (watchedRoom != state_.room) return false;
-        phase_ = Phase::Neutralized;
-        std::uniform_real_distribution<float> delay(0.f, kNeutralizedDelayMax);
-        neutralizedTimer_ = delay(*rng_) + settings_.restSeconds;
-        return true;
+        if (phase_ != Phase::Humming) return false;      // 不在哼歌阶段则失败
+        if (watchedRoom != state_.room) return false;    // 摄像头没正对藏身处则失败
+        phase_ = Phase::Neutralized;                     // 转成已扣盆
+        std::uniform_real_distribution<float> delay(0.f, kNeutralizedDelayMax); // 随机等待 0..60 秒
+        neutralizedTimer_ = delay(*rng_) + settings_.restSeconds; // 等待 + 休息
+        return true;                                     // 成功
     }
 
-    bool humming() const { return phase_ == Phase::Humming; }
-    bool crawling() const { return phase_ == Phase::Crawling; }
-    bool neutralized() const { return phase_ == Phase::Neutralized; }
-    int room() const { return state_.room; }
+    bool humming() const { return phase_ == Phase::Humming; }       // 是否哼歌
+    bool crawling() const { return phase_ == Phase::Crawling; }     // 是否爬行
+    bool neutralized() const { return phase_ == Phase::Neutralized; } // 是否已扣盆
+    int room() const { return state_.room; }                       // 当前房间
 
 private:
-    enum class Phase { Dormant, Humming, Neutralized, Crawling };
+    enum class Phase { Dormant, Humming, Neutralized, Crawling }; // 四阶段
 
+    // 开始哼歌：随机挑个房间藏起来（1..kPathLength-2），藏身处不通过事件暴露。
     void startHumming() {
-        phase_ = Phase::Humming;
-        humTimer_ = kHummingDuration;
-        std::uniform_int_distribution<int> roomPick(1, kPathLength - 2);
-        state_.room = roomPick(*rng_);
+        phase_ = Phase::Humming;                              // 切到哼歌
+        humTimer_ = kHummingDuration;                         // 设哼歌窗口时长
+        std::uniform_int_distribution<int> roomPick(1, kPathLength - 2); // 在中间房间随机挑
+        state_.room = roomPick(*rng_);                        // 确定藏身房间
     }
 
-    Phase phase_ = Phase::Dormant;
-    float humTimer_ = 0.f;
-    float crawlTimer_ = 0.f;
-    float neutralizedTimer_ = 0.f;
-    int ventSteps_ = 0;
+    Phase phase_ = Phase::Dormant; // 当前阶段
+    float humTimer_ = 0.f;         // 哼歌剩余秒数
+    float crawlTimer_ = 0.f;       // 距下一段管道爬行还剩多少秒
+    float neutralizedTimer_ = 0.f; // 距再次哼歌还剩多少秒
+    int ventSteps_ = 0;            // 已爬过的管道段数
 
     static constexpr float kHummingDelay = 15.f;         // 开局多久后开始哼歌
     static constexpr float kHummingDuration = 12.f;      // 哼歌窗口（限时）

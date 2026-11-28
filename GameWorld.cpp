@@ -1,235 +1,260 @@
 #include "GameWorld.h"
+// 引入本类声明
 
 #include <algorithm>
+// 引入 std::min / std::max / std::find_if
 #include <cmath>
+// 引入 std::isfinite
 #include <istream>
+// 引入 std::istream
 #include <ostream>
+// 引入 std::ostream
 
+// 故事模式开局：重置所有子系统到第 night 夜的初始状态。
 void GameWorld::startNight(int night) {
-    customMode_ = false;
-    totalPower_ = 100.f;
-    night_ = std::max(1, std::min(night, 5));
-    state_ = GameState::Playing;
-    nightElapsed_ = 0.f;
-    pendingTime_ = 0.0;
-    currentHour_ = 0;
-    leftDoorClosed_ = false;
-    rightDoorClosed_ = false;
-    leftDetectOn_ = false;
-    rightDetectOn_ = false;
-    jumpscareTimer_ = 0.f;
-    dsWasHumming_ = false;
-    dsWasCrawling_ = false;
-    power_.reset();
-    ai_.reset(night_);
-    cameras_.reset();
-    events_.clear();
+    customMode_ = false;                        // 不是自定义模式
+    totalPower_ = 100.f;                        // 总电量 100
+    night_ = std::max(1, std::min(night, 5));   // 夜数夹在 1..5
+    state_ = GameState::Playing;                // 立即进入游玩状态
+    nightElapsed_ = 0.f;                        // 本夜秒数清零
+    pendingTime_ = 0.0;                         // 待推进时间清零
+    currentHour_ = 0;                           // 从 12AM 开始
+    leftDoorClosed_ = false;                    // 左门开
+    rightDoorClosed_ = false;                   // 右门开
+    leftDetectOn_ = false;                      // 左检测关
+    rightDetectOn_ = false;                     // 右检测关
+    jumpscareTimer_ = 0.f;                      // Jumpscare 计时清零
+    dsWasHumming_ = false;                      // DeepSeek 哼歌标记复位
+    dsWasCrawling_ = false;                     // DeepSeek 爬行标记复位
+    power_.reset();                             // 满电
+    ai_.reset(night_);                          // 按夜数创建玩偶
+    cameras_.reset();                           // 摄像头复位
+    events_.clear();                            // 事件队列清空
 }
 
+// 输入作弊码：只有 "114514" 能解锁自定义模式。
 bool GameWorld::enterCheatCode(std::string_view code) {
-    if (code != "114514") return false;
-    customUnlocked_ = true;
-    return true;
+    if (code != "114514") return false;         // 不是正确作弊码
+    customUnlocked_ = true;                     // 解锁
+    return true;                                // 成功
 }
 
+// 自定义模式开局（无种子）：需已解锁且配置合法。
 bool GameWorld::startCustomNight(const CustomModeSettings& settings) {
-    if (!customUnlocked_ || !settings.isValid()) return false;
-    startNight(5);
-    customMode_ = true;
-    totalPower_ = settings.totalPower;
-    power_.reset(settings);
-    ai_.reset(settings);
-    return true;
+    if (!customUnlocked_ || !settings.isValid()) return false; // 未解锁/非法 → 拒绝
+    startNight(5);                       // 先按第 5 夜初始化框架（随后被覆盖）
+    customMode_ = true;                  // 标记自定义模式
+    totalPower_ = settings.totalPower;   // 覆盖总电量
+    power_.reset(settings);              // 覆盖电力配置
+    ai_.reset(settings);                 // 覆盖 AI 配置
+    return true;                         // 成功
 }
 
+// 自定义模式开局（带种子）：先固定随机种子再开局。
 bool GameWorld::startCustomNight(const CustomModeSettings& settings, std::uint32_t seed) {
-    if (!customUnlocked_ || !settings.isValid()) return false;
-    ai_.seed(seed);
-    return startCustomNight(settings);
+    if (!customUnlocked_ || !settings.isValid()) return false; // 未解锁/非法 → 拒绝
+    ai_.seed(seed);                      // 固定随机种子
+    return startCustomNight(settings);   // 走无种子版本的逻辑
 }
 
+// 存档：写出解锁状态（格式 TOKEN_PROGRESS_V1 <0|1>）。
 bool GameWorld::saveProgress(std::ostream& output) const {
-    output << "TOKEN_PROGRESS_V1 " << customUnlocked_ << '\n';
-    return static_cast<bool>(output);
+    output << "TOKEN_PROGRESS_V1 " << customUnlocked_ << '\n'; // 写版本号和解锁标记
+    return static_cast<bool>(output);     // 流是否仍可用
 }
 
+// 读档：校验版本与取值，成功后合并解锁状态（只增不减）。
 bool GameWorld::loadProgress(std::istream& input) {
-    std::string version;
-    int unlocked = -1;
+    std::string version;                  // 版本字符串
+    int unlocked = -1;                    // 解锁标记
     if (!(input >> version >> unlocked) || version != "TOKEN_PROGRESS_V1" ||
-        (unlocked != 0 && unlocked != 1)) return false;
-    customUnlocked_ = customUnlocked_ || unlocked == 1;
-    return true;
+        (unlocked != 0 && unlocked != 1)) return false; // 版本/取值非法 → 失败
+    customUnlocked_ = customUnlocked_ || unlocked == 1; // 解锁只增不减
+    return true;                          // 成功
 }
 
+// 带种子开局：先固定随机种子再按故事模式开局。
 void GameWorld::startNight(int night, std::uint32_t seed) {
-    ai_.seed(seed);
-    startNight(night);
+    ai_.seed(seed);                       // 固定随机种子
+    startNight(night);                    // 走无种子版本的逻辑
 }
 
+// 写入一条事件到队列（逻辑层 -> 表现层的唯一通道）。
 void GameWorld::emit(GameEventType type, int animatronicId, int room) {
-    GameEvent e;
-    e.type = type;
-    e.animatronicId = animatronicId;
-    e.room = room;
-    events_.push_back(e);
+    GameEvent e;                          // 新建事件
+    e.type = type;                        // 事件类型
+    e.animatronicId = animatronicId;      // 相关玩偶 id
+    e.room = room;                        // 相关房间/小时
+    events_.push_back(e);                 // 压入队列
 }
 
+// 进入 Jumpscare 状态：设定过渡时长并发出入侵事件。
 void GameWorld::triggerJumpscare(int animatronicId) {
-    state_ = GameState::Jumpscare;
-    jumpscareTimer_ = kJumpscareDuration;
-    emit(GameEventType::JumpscareTriggered, animatronicId);
+    state_ = GameState::Jumpscare;        // 切到 Jumpscare
+    jumpscareTimer_ = kJumpscareDuration; // 设过渡时长
+    emit(GameEventType::JumpscareTriggered, animatronicId); // 发入侵事件
 }
 
+// 处理玩家命令：只有 Playing 状态才响应，其余状态一律忽略。
 void GameWorld::handleCommand(const Command& cmd) {
-    // 只有 Playing 状态响应玩家操作
-    if (state_ != GameState::Playing) return;
+    if (state_ != GameState::Playing) return; // 非游玩状态不响应
 
     switch (cmd.type) {
     case CommandType::ToggleLeftDoor:
-        leftDoorClosed_ = !leftDoorClosed_;
-        emit(GameEventType::DoorSound);
+        leftDoorClosed_ = !leftDoorClosed_;  // 开关左门
+        emit(GameEventType::DoorSound);      // 发开关门音效事件
         break;
     case CommandType::ToggleRightDoor:
-        rightDoorClosed_ = !rightDoorClosed_;
-        emit(GameEventType::DoorSound);
+        rightDoorClosed_ = !rightDoorClosed_; // 开关右门
+        emit(GameEventType::DoorSound);       // 发开关门音效事件
         break;
     case CommandType::ToggleLeftDetect:
-        leftDetectOn_ = !leftDetectOn_;
+        leftDetectOn_ = !leftDetectOn_;      // 开关左检测
         break;
     case CommandType::ToggleRightDetect:
-        rightDetectOn_ = !rightDetectOn_;
+        rightDetectOn_ = !rightDetectOn_;    // 开关右检测
         break;
     case CommandType::OpenCamera:
-        cameras_.open();
-        emit(GameEventType::CameraNoise);
+        cameras_.open();                     // 开摄像头
+        emit(GameEventType::CameraNoise);    // 发摄像头音效事件
         break;
     case CommandType::CloseCamera:
-        cameras_.close();
+        cameras_.close();                    // 关摄像头
         break;
     case CommandType::SelectCamera:
-        cameras_.select(cmd.cameraId);
+        cameras_.select(cmd.cameraId);       // 切换画面（越界自动忽略）
         break;
     case CommandType::ApplyBasin:
+        // 扣铁盆：摄像头必须开启且正对 DeepSeek 藏身房间才成功。
         if (ai_.applyBasin(cameras_.isOpen() ? cameras_.current() : -1))
             emit(GameEventType::DeepSeekNeutralized, static_cast<int>(AnimatronicType::DeepSeek));
+        // 成功则发「已扣盆」事件
         break;
     }
 }
 
+// 停电后关闭所有防御设备（门、检测、摄像头）。
 void GameWorld::disableDefenses() {
-    leftDoorClosed_ = false;
-    rightDoorClosed_ = false;
-    leftDetectOn_ = false;
-    rightDetectOn_ = false;
-    cameras_.close();
+    leftDoorClosed_ = false;                 // 左门打开
+    rightDoorClosed_ = false;                // 右门打开
+    leftDetectOn_ = false;                   // 左检测关
+    rightDetectOn_ = false;                  // 右检测关
+    cameras_.close();                        // 摄像头关
 }
 
+// 每帧推进入口：把外部传入的 dt 累积后按固定步长细分执行。
 void GameWorld::update(float dt) {
-    if (!std::isfinite(dt) || dt <= 0.f) return;
+    if (!std::isfinite(dt) || dt <= 0.f) return; // 非法 dt 直接忽略
 
-    pendingTime_ += dt;
+    pendingTime_ += dt;                      // 累加待推进时间
     while (pendingTime_ >= kStep) {
         if (state_ == GameState::NightIntro || state_ == GameState::GameOver ||
             state_ == GameState::Victory) {
-            pendingTime_ = 0.0;
+            pendingTime_ = 0.0;              // 终态：清空并停止
             return;
         }
-        pendingTime_ -= kStep;
-        advanceStep();
+        pendingTime_ -= kStep;               // 扣掉一步
+        advanceStep();                       // 推进一个逻辑步
     }
 }
 
+// 推进一个固定逻辑步（1/32 秒）。
 void GameWorld::advanceStep() {
-    constexpr float dt = kStep;
+    constexpr float dt = kStep;              // 本步时长
     if (state_ == GameState::Playing || state_ == GameState::PowerOutage) {
-        nightElapsed_ += dt;
+        nightElapsed_ += dt;                 // 时钟持续推进（含停电期间）
 
         if (state_ == GameState::Playing) {
             power_.update(dt, leftDoorClosed_, rightDoorClosed_,
                           leftDetectOn_, rightDetectOn_, cameras_.isOpen());
+            // 只在有电时结算耗电
             if (power_.isOut()) {
-                disableDefenses();
-                state_ = GameState::PowerOutage;
-                emit(GameEventType::PowerOut);
+                disableDefenses();           // 停电：关掉所有防御
+                state_ = GameState::PowerOutage; // 切到停电状态
+                emit(GameEventType::PowerOut);   // 发停电事件
             }
         }
 
-        const int newHour = static_cast<int>(nightElapsed_ / kHourDuration);
+        const int newHour = static_cast<int>(nightElapsed_ / kHourDuration); // 计算当前小时
         if (newHour > currentHour_) {
-            currentHour_ = newHour;
-            emit(GameEventType::HourChanged, -1, currentHour_);
+            currentHour_ = newHour;          // 更新小时
+            emit(GameEventType::HourChanged, -1, currentHour_); // 发换小时事件
         }
         if (currentHour_ == 6) {
-            state_ = GameState::Victory;
-            if (!customMode_ && night_ == 5) customUnlocked_ = true;
-            emit(GameEventType::Victory);
-            return;
+            // 撑到 6 点：胜利；普通第 5 夜通关还会解锁自定义模式。
+            state_ = GameState::Victory;     // 切到胜利
+            if (!customMode_ && night_ == 5) customUnlocked_ = true; // 第 5 夜解锁自定义
+            emit(GameEventType::Victory);    // 发胜利事件
+            return;                          // 本步结束
         }
 
-        const int watchedRoom = cameras_.isOpen() ? cameras_.current() : -1;
+        const int watchedRoom = cameras_.isOpen() ? cameras_.current() : -1; // 摄像头正对房间
         ai_.update(dt, nightElapsed_, watchedRoom, leftDoorClosed_, rightDoorClosed_);
+        // 推进所有玩偶
 
         // 移动事件（DouBao 移动附带声响）
         for (int id : ai_.movedIds()) {
             const auto found = std::find_if(ai_.states().begin(), ai_.states().end(),
                 [id](const AnimatronicState& actor) { return actor.id == id; });
+            // 在状态列表里找该移动者的状态
             if (found == ai_.states().end()) continue;
-            const AnimatronicState& actor = *found;
-            emit(GameEventType::AnimatronicMoved, id, actor.room);
-            if (actor.type == AnimatronicType::DouBao) emit(GameEventType::Noise, id);
+            const AnimatronicState& actor = *found; // 移动者的状态
+            emit(GameEventType::AnimatronicMoved, id, actor.room); // 发移动事件
+            if (actor.type == AnimatronicType::DouBao) emit(GameEventType::Noise, id); // DouBao 附声响
         }
 
-        // DeepSeek 阶段变化事件
-        int dsId = static_cast<int>(AnimatronicType::DeepSeek);
+        // DeepSeek 阶段变化事件：仅在「刚进入某阶段」的那一步发一次。
+        int dsId = static_cast<int>(AnimatronicType::DeepSeek); // DeepSeek 的 id
         if (ai_.isDeepSeekHumming() && !dsWasHumming_)
-            emit(GameEventType::DeepSeekHumming, dsId);
+            emit(GameEventType::DeepSeekHumming, dsId); // 刚进入哼歌才发
         if (ai_.isDeepSeekCrawling() && !dsWasCrawling_)
-            emit(GameEventType::DeepSeekCrawling, dsId);
-        dsWasHumming_ = ai_.isDeepSeekHumming();
-        dsWasCrawling_ = ai_.isDeepSeekCrawling();
+            emit(GameEventType::DeepSeekCrawling, dsId); // 刚进入爬行才发
+        dsWasHumming_ = ai_.isDeepSeekHumming();  // 记录本步阶段
+        dsWasCrawling_ = ai_.isDeepSeekCrawling(); // 记录本步阶段
 
         // 有玩偶冲进来了
         if (ai_.reachedPlayer()) {
-            triggerJumpscare(ai_.intruderId());
+            triggerJumpscare(ai_.intruderId()); // 触发 Jumpscare
         }
     } else if (state_ == GameState::Jumpscare) {
-        jumpscareTimer_ -= dt;
+        jumpscareTimer_ -= dt;               // Jumpscare 过渡倒计时
         if (jumpscareTimer_ <= 0.f) {
-            state_ = GameState::GameOver;
+            state_ = GameState::GameOver;    // 过渡结束转 GameOver
         }
     }
     // GameOver / Victory / NightIntro：终态，不做任何推进
 }
 
+// 生成只读快照：把当前所有状态拷进 GameSnapshot，交给渲染层。
 GameSnapshot GameWorld::snapshot() const {
-    GameSnapshot s;
-    s.state = state_;
-    s.night = night_;
-    s.hour = currentHour_;
-    s.power = power_.level();
-    s.totalPower = totalPower_;
-    s.customMode = customMode_;
-    s.customModeUnlocked = customUnlocked_;
-    s.leftDoorClosed = leftDoorClosed_;
-    s.rightDoorClosed = rightDoorClosed_;
-    s.leftDetectOn = leftDetectOn_;
-    s.rightDetectOn = rightDetectOn_;
-    s.leftDoorAI = leftDetectOn_ && ai_.isAtDoor(Route::LeftDoor);
-    s.rightDoorAI = rightDetectOn_ && ai_.isAtDoor(Route::RightDoor);
-    s.cameraOpen = cameras_.isOpen();
-    s.currentCamera = cameras_.current();
-    s.deepSeekHumming = ai_.isDeepSeekHumming();
-    s.deepSeekCrawling = ai_.isDeepSeekCrawling();
-    s.deepSeekNeutralized = ai_.isDeepSeekNeutralized();
-    s.douBaoDashing = ai_.douBaoDashing();
-    s.douBaoUnseal = ai_.douBaoUnseal();
-    s.animatronics = ai_.states();
-    return s;
+    GameSnapshot s;                          // 快照对象
+    s.state = state_;                        // 顶层状态
+    s.night = night_;                        // 夜数
+    s.hour = currentHour_;                   // 小时
+    s.power = power_.level();                // 剩余电量
+    s.totalPower = totalPower_;              // 总电量
+    s.customMode = customMode_;              // 是否自定义
+    s.customModeUnlocked = customUnlocked_;  // 是否已解锁
+    s.leftDoorClosed = leftDoorClosed_;      // 左门
+    s.rightDoorClosed = rightDoorClosed_;    // 右门
+    s.leftDetectOn = leftDetectOn_;          // 左检测
+    s.rightDetectOn = rightDetectOn_;        // 右检测
+    s.leftDoorAI = leftDetectOn_ && ai_.isAtDoor(Route::LeftDoor);  // 左门检测提示
+    s.rightDoorAI = rightDetectOn_ && ai_.isAtDoor(Route::RightDoor); // 右门检测提示
+    s.cameraOpen = cameras_.isOpen();        // 摄像头
+    s.currentCamera = cameras_.current();    // 当前画面
+    s.deepSeekHumming = ai_.isDeepSeekHumming();      // DeepSeek 哼歌
+    s.deepSeekCrawling = ai_.isDeepSeekCrawling();    // DeepSeek 爬行
+    s.deepSeekNeutralized = ai_.isDeepSeekNeutralized(); // DeepSeek 扣盆
+    s.douBaoDashing = ai_.douBaoDashing();    // DouBao 冲刺
+    s.douBaoUnseal = ai_.douBaoUnseal();      // DouBao 解封进度
+    s.animatronics = ai_.states();            // 玩偶状态列表
+    return s;                                 // 返回快照
 }
 
+// 取走并清空事件队列：用 swap 保证原子取走，避免拷贝大列表。
 std::vector<GameEvent> GameWorld::drainEvents() {
-    std::vector<GameEvent> out;
-    out.swap(events_);
-    return out;
+    std::vector<GameEvent> out;               // 输出容器
+    out.swap(events_);                        // 交换，原队列变空
+    return out;                               // 返回取走的事件
 }

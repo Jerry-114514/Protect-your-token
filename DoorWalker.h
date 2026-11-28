@@ -1,75 +1,82 @@
 #pragma once
+// 头文件保护：防止重复包含
 
 #include "Animatronic.h"
+// 引入玩偶基类
 
 // 走门类玩偶（GPT / Claude / Qwen / FakeClaude）的公共逻辑：
 // 周期性尝试前进，到门口后停留 kDoorWait 秒，届时检查门是否关闭：
 // 关闭则成功防御（退回），未关闭则入侵（分身始终不入侵，届时离开）。
+// 子类只需改三个虚函数（是否被看会停 / 是否真身 / 是否 Claude 系）。
 class DoorWalker : public Animatronic {
 public:
     void reset(const CustomAISettings& settings) override {
-        settings_ = settings;
-        state_.room = kInitialRoom;
-        state_.atDoor = false;
-        reachedPlayer_ = false;
-        moveTimer_ = kMoveIntervalMin / settings_.moveSpeed;
-        attackTimer_ = 0.f;
+        settings_ = settings;                    // 保存本角色配置
+        state_.room = kInitialRoom;              // 出生在初始房间
+        state_.atDoor = false;                   // 尚未到门
+        reachedPlayer_ = false;                  // 尚未入侵
+        moveTimer_ = kMoveIntervalMin / settings_.moveSpeed; // 首次移动等待：最小间隔/速度
+        attackTimer_ = 0.f;                      // 到门后的停留计时清零
     }
 
     void update(const AIContext& ctx) override {
-        const float dt = ctx.dt;
+        const float dt = ctx.dt;                 // 本步时长
 
         if (state_.atDoor) {
-            attackTimer_ -= dt;
+            // 已在门口：倒计时结束就检查门。
+            attackTimer_ -= dt;                  // 停留计时递减
             if (attackTimer_ <= 0.f) {
-                const bool closed = doorClosed(ctx.leftDoorClosed, ctx.rightDoorClosed);
+                const bool closed = doorClosed(ctx.leftDoorClosed, ctx.rightDoorClosed); // 该路线门是否关
                 if (realAI() && !closed) {
-                    reachedPlayer_ = true;   // 停留时间到，门没关 → 入侵
+                    reachedPlayer_ = true;   // 真身 + 门开着 → 入侵
                 } else {
-                    // 门关着防御成功；分身伪装后离开
+                    // 门关着挡回去了；分身装完也自己走。
                     state_.room = kInitialRoom;  // 成功防御后退回初始房间
-                    state_.atDoor = false;
-                    moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds;
-                    markMoved();
+                    state_.atDoor = false;       // 离开门口
+                    moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds; // 重新计时+休息
+                    markMoved();                 // 退回也算一次移动，触发移动事件
                 }
             }
-            return;
+            return; // 门口阶段结束本步
         }
 
+        // GPT 这类被摄像头盯着所在房间就不动（计时不推进）。
         if (freezesWhenWatched() && ctx.watchedRoom == state_.room) return;
 
-        moveTimer_ -= dt;
-        if (moveTimer_ > 0.f) return;
+        moveTimer_ -= dt;                 // 前进计时递减
+        if (moveTimer_ > 0.f) return;     // 未到下次尝试时间
 
+        // 本次尝试后重排下一次间隔（随机区间 / 速度）。
         std::uniform_real_distribution<float> interval(kMoveIntervalMin, kMoveIntervalMax);
         moveTimer_ += interval(*rng_) / settings_.moveSpeed;
 
-        std::bernoulli_distribution roll(ctx.aggression);
+        std::bernoulli_distribution roll(ctx.aggression); // 按难度概率决定是否前进
         if (roll(*rng_)) {
-            // Claude 系互斥：另一个已在门口时按住不前进，等门口空出再试
+            // Claude 系互斥：另一个已在门口时按住不前进，等门口空出再试。
             const bool nextReachesDoor = (state_.room + 1 >= kPathLength - 1);
             if (claudeGroup() && nextReachesDoor && ctx.claudeGroupAtDoor) {
                 return;   // moveTimer 已重排，下个间隔会自动重试
             }
-            moveTimer_ += settings_.restSeconds;
-            ++state_.room;
-            markMoved();
+            moveTimer_ += settings_.restSeconds; // 成功移动后的额外休息
+            ++state_.room;                       // 前进一格
+            markMoved();                         // 标记本步移动
             if (state_.room >= kPathLength - 1) {
+                // 到达门口：固定在最末格，进入「等待检查门」阶段。
                 state_.room = kPathLength - 1;
                 state_.atDoor = true;
-                attackTimer_ = kDoorWait;
+                attackTimer_ = kDoorWait; // 开始门口停留计时
             }
         }
     }
 
 protected:
-    virtual bool freezesWhenWatched() const { return false; }
-    virtual bool realAI() const { return true; }
-    virtual bool claudeGroup() const { return false; }
+    virtual bool freezesWhenWatched() const { return false; } // 被摄像头盯着是否暂停
+    virtual bool realAI() const { return true; }              // 是否为真身（分身返回 false）
+    virtual bool claudeGroup() const { return false; }        // 是否属于 Claude 系（互斥用）
 
 private:
-    float moveTimer_ = 0.f;
-    float attackTimer_ = 0.f;
+    float moveTimer_ = 0.f;  // 距下一次前进尝试还剩多少秒
+    float attackTimer_ = 0.f;// 到门口后距「检查门」还剩多少秒
 
     static constexpr int kInitialRoom = 0;    // 初始/出生房间
     static constexpr float kMoveIntervalMin = 6.f;//最小移动间隔

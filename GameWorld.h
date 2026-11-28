@@ -1,65 +1,88 @@
 #pragma once
+// 头文件保护：防止重复包含
 
 #include "Types.h"
+// 引入全局类型
 #include "PowerSystem.h"
+// 引入电力子系统
 #include "AnimatronicAI.h"
+// 引入 AI 调度器
 #include "CameraSystem.h"
+// 引入摄像头子系统
 
 #include <cstdint>
+// 引入 std::uint32_t
 #include <vector>
+// 引入 std::vector
 #include <iosfwd>
+// 引入 std::istream / std::ostream 前置声明
 #include <string_view>
+// 引入 std::string_view
 
 // 游戏世界：串起各子系统，跑状态机 + 时间 + 事件
 class GameWorld {
 public:
     void startNight(int night);
+    // 故事模式开局（第 1..5 夜）
     void startNight(int night, std::uint32_t seed);
+    // 带固定随机种子开局（测试复现用）
     bool enterCheatCode(std::string_view code);
+    // 输入作弊码解锁自定义模式
     bool customModeUnlocked() const { return customUnlocked_; }
+    // 自定义模式是否已解锁
     bool startCustomNight(const CustomModeSettings& settings);
+    // 自定义开局
     bool startCustomNight(const CustomModeSettings& settings, std::uint32_t seed);
+    // 自定义开局（带种子）
     bool saveProgress(std::ostream& output) const;
+    // 序列化解锁状态到流
     bool loadProgress(std::istream& input);
+    // 从流恢复解锁状态
     void handleCommand(const Command& cmd);
+    // 处理玩家命令
     void update(float dt);
+    // 按秒推进（内部用固定步长细分）
 
     GameSnapshot snapshot() const;        // 按值返回，安全拷给渲染层
     std::vector<GameEvent> drainEvents(); // 取走并清空事件
 
 private:
     void emit(GameEventType type, int animatronicId = -1, int room = -1);
+    // 写入一条事件
     void triggerJumpscare(int animatronicId);
+    // 进入 Jumpscare 状态并发事件
     void advanceStep();
+    // 推进一个固定逻辑步
     void disableDefenses();
+    // 停电后关闭所有防御设备
 
-    GameState state_ = GameState::NightIntro;
-    int night_ = 1;
-    bool customMode_ = false;
-    bool customUnlocked_ = false;
-    float totalPower_ = 100.f;
-    float nightElapsed_ = 0.f;
-    double pendingTime_ = 0.0;
-    int currentHour_ = 0;
+    GameState state_ = GameState::NightIntro; // 当前顶层状态
+    int night_ = 1;                           // 当前夜数
+    bool customMode_ = false;                 // 是否自定义模式
+    bool customUnlocked_ = false;             // 自定义模式是否已解锁
+    float totalPower_ = 100.f;                // 本夜总电量（快照展示用）
+    float nightElapsed_ = 0.f;                // 本夜累计秒数
+    double pendingTime_ = 0.0;                // 未消化的小于一步的时间（帧率无关）
+    int currentHour_ = 0;                     // 当前小时 0..6
 
-    bool leftDoorClosed_ = false;
-    bool rightDoorClosed_ = false;
-    bool leftDetectOn_ = false;
-    bool rightDetectOn_ = false;
+    bool leftDoorClosed_ = false;             // 左门是否关闭
+    bool rightDoorClosed_ = false;            // 右门是否关闭
+    bool leftDetectOn_ = false;               // 左检测是否开启
+    bool rightDetectOn_ = false;              // 右检测是否开启
 
-    float jumpscareTimer_ = 0.f;
+    float jumpscareTimer_ = 0.f;              // Jumpscare 剩余过渡时间
 
     // DeepSeek 在上一逻辑步的阶段（用于发事件）
-    bool dsWasHumming_ = false;
-    bool dsWasCrawling_ = false;
+    bool dsWasHumming_ = false;               // 上一步是否在哼歌
+    bool dsWasCrawling_ = false;              // 上一步是否在爬行
 
-    PowerSystem power_;
-    AnimatronicAI ai_;
-    CameraSystem cameras_;
+    PowerSystem power_;   // 电力子系统
+    AnimatronicAI ai_;    // 玩偶 AI 调度器
+    CameraSystem cameras_;// 摄像头子系统
 
-    std::vector<GameEvent> events_;
+    std::vector<GameEvent> events_;           // 本帧待取走的事件队列
 
     static constexpr float kHourDuration = 60.f;      // 每小时秒数（demo 取短）
     static constexpr float kStep = 1.f / 32.f;        // 固定逻辑步长（秒）
-    static constexpr float kJumpscareDuration = 3.f;
+    static constexpr float kJumpscareDuration = 3.f;  // Jumpscare 过渡时长
 };

@@ -1,28 +1,33 @@
 #include "PowerSystem.h"
+// 引入本类的声明
 
+// 复位为普通模式：满电 100，耗电倍率 1，摄像头耗电取默认常量 0.05。
 void PowerSystem::reset() {
-    power_ = 100.f;
-    drainMultiplier_ = 1.0;
-    cameraDrain_=kCameraDrain;
+    power_ = 100.f;             // 满电
+    drainMultiplier_ = 1.0;     // 普通模式耗电倍率为 1
+    cameraDrain_=kCameraDrain;  // 摄像头每秒耗电用默认常量
 }
 
+// 按自定义模式配置复位：电量/倍率/摄像头耗电全部来自玩家输入。
 void PowerSystem::reset(const CustomModeSettings& settings) {
-    power_ = settings.totalPower;
-    drainMultiplier_ = settings.drainMultiplier;
-    cameraDrain_=settings.cameraDrain;
+    power_ = settings.totalPower;          // 总电量
+    drainMultiplier_ = settings.drainMultiplier; // 耗电倍率
+    cameraDrain_=settings.cameraDrain;     // 摄像头每秒耗电
 }
 
+// 每步结算耗电。
 void PowerSystem::update(float dt,
                          bool leftDoorClosed, bool rightDoorClosed,
                          bool leftDetectOn, bool rightDetectOn,
                          bool cameraOpen) {
-    double drain = 0.0;
-    if (leftDoorClosed)  drain += kDoorDrain;
-    if (rightDoorClosed) drain += kDoorDrain;
-    if (leftDetectOn)    drain += kDetectDrain;
-    if (rightDetectOn)   drain += kDetectDrain;
-    if (cameraOpen)      drain += cameraDrain_;
+    double drain = 0.0;                    // 每秒基准耗电累加值
+    if (leftDoorClosed)  drain += kDoorDrain;   // 左门关着就加左门耗电
+    if (rightDoorClosed) drain += kDoorDrain;   // 右门关着就加右门耗电
+    if (leftDetectOn)    drain += kDetectDrain; // 左检测开着就加
+    if (rightDetectOn)   drain += kDetectDrain; // 右检测开着就加
+    if (cameraOpen)      drain += cameraDrain_; // 摄像头开着就加
 
+    // 扣完低于 1e-9 就归零，免得浮点误差出现负值。
     const double remaining = power_ - drain * drainMultiplier_ * dt;
     power_ = remaining > 1e-9 ? remaining : 0.0;
 }
