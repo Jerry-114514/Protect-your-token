@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
             }
         }
         CustomModeSettings settings;
-        for (int id = 0; id < 5; ++id) {
+        for (int id = 0; id < kAnimatronicCount; ++id) {
             int enabled = 0;
             auto& ai = settings.ai[id];
             std::cout << animatronicName(static_cast<AnimatronicType>(id))
@@ -90,8 +90,9 @@ int main(int argc, char** argv) {
             }
             ai.enabled = enabled == 1;
         }
-        std::cout << "Total power(0..1000000), drain multiplier(0..100): ";
-        if (!(std::cin >> settings.totalPower >> settings.drainMultiplier) ||
+        std::cout << "Total power(0..1000000), drain multiplier(0..100), "
+                  << "camera drain per second(0..100): ";
+        if (!(std::cin >> settings.totalPower >> settings.drainMultiplier >> settings.cameraDrain) ||
             !world.startCustomNight(settings)) {
             std::cerr << "Invalid custom settings.\n";
             return 1;
@@ -103,12 +104,12 @@ int main(int argc, char** argv) {
               << world.snapshot().animatronics.size() << " animatronics) ===\n";
 
     // 演示：每 1 秒推进一帧
-    for (int t = 0; t < 400; ++t) {
-        if (t == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
+    for (int second = 0; second < 400; ++second) {
+        if (second == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
                       world.handleCommand({CommandType::ToggleRightDoor}); }
-        if (t == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
+        if (second == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
                       world.handleCommand({CommandType::ToggleRightDetect}); }
-        if (t == 8) world.handleCommand({CommandType::OpenCamera});
+        if (second == 8) world.handleCommand({CommandType::OpenCamera});
 
         world.update(1.0f);
 
@@ -125,8 +126,8 @@ int main(int argc, char** argv) {
             }
         }
 
-        if (t % 10 == 0) {
-            std::cout << "t=" << t << "s  " << stateName(snap.state)
+        if (second % 10 == 0) {
+            std::cout << stateName(snap.state)
                       << "  hour=" << snap.hour
                       << "  power=" << static_cast<int>(snap.power)
                       << "  L=" << doorState(snap.leftDoorClosed)
@@ -149,7 +150,11 @@ int main(int argc, char** argv) {
             std::cout << "  [event] " << eventName(e.type);
             if (e.animatronicId >= 0)
                 std::cout << " " << animatronicName(static_cast<AnimatronicType>(e.animatronicId));
-            if (e.room >= 0) std::cout << " room=" << e.room;
+            if (e.type == GameEventType::HourChanged) {
+                std::cout << " hour=" << e.room;
+            } else if (e.room >= 0) {
+                std::cout << " room=" << e.room;
+            }
             std::cout << "\n";
         }
 

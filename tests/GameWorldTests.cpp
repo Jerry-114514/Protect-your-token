@@ -98,10 +98,13 @@ void testDoorAndOutage() {
     world.startNight(1, 42);
     world.handleCommand({CommandType::OpenCamera});
     world.handleCommand({CommandType::SelectCamera, 0});
-    world.update(287.f);
+    world.update(118.f);
     world.handleCommand({CommandType::ToggleLeftDoor});
     world.handleCommand({CommandType::ToggleRightDoor});
-    world.update(73.f);
+    world.handleCommand({CommandType::ToggleLeftDetect});
+    world.handleCommand({CommandType::ToggleRightDetect});
+    world.update(242.f);
+    require(hasEvent(world.drainEvents(), GameEventType::PowerOut), "Expected an outage just before dawn");
     require(world.snapshot().state == GameState::Victory,
             "Outage near dawn prevented victory without an intrusion");
 }
@@ -188,13 +191,23 @@ void testCustomMode() {
     for (auto& ai : settings.ai) ai.enabled = false;
     settings.totalPower = 200.f;
     settings.drainMultiplier = 2.f;
+    settings.cameraDrain = 0.25f;
     require(world.startCustomNight(settings, 42), "Valid custom mode rejected");
     world.update(10.f);
     require(world.snapshot().animatronics.empty(), "Disabled AI spawned");
     require(world.snapshot().customMode && world.snapshot().totalPower == 200.f,
             "Custom mode snapshot missing settings");
+    require(world.snapshot().power == 200.f, "Idle devices consumed power");
+    world.handleCommand({CommandType::OpenCamera});
+    world.update(10.f);
+    require(std::abs(world.snapshot().power - 195.f) < 0.001f,
+            "Custom camera drain did not use the configured rate and multiplier");
 
     const auto before = world.snapshot();
+    settings.cameraDrain = -1.f;
+    require(!world.startCustomNight(settings, 0), "Negative camera drain accepted");
+    require(world.snapshot().power == before.power, "Invalid camera drain reset the active game");
+    settings.cameraDrain = 0.25f;
     settings.ai[0].moveSpeed = std::numeric_limits<float>::quiet_NaN();
     require(!world.startCustomNight(settings, 0), "NaN speed accepted");
     require(world.snapshot().power == before.power, "Invalid start reset the active game");
