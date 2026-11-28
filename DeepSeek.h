@@ -91,7 +91,13 @@ public:
     void loadState(std::istream& is) override {
         loadCommon(is);                                     // 公共字段
         int phase = 0;                                      // 暂存阶段枚举值
-        is >> phase >> humTimer_ >> crawlTimer_ >> neutralizedTimer_ >> ventSteps_; // 私有字段
+        if (!(is >> phase >> humTimer_ >> crawlTimer_ >> neutralizedTimer_ >> ventSteps_)) return;
+        if (phase < static_cast<int>(Phase::Dormant) || phase > static_cast<int>(Phase::Crawling) ||
+            !std::isfinite(humTimer_) || !std::isfinite(crawlTimer_) ||
+            !std::isfinite(neutralizedTimer_) || ventSteps_ < 0 || ventSteps_ > kVentSteps) {
+            is.setstate(std::ios::failbit);
+            return;
+        }
         phase_ = static_cast<Phase>(phase);                 // 恢复阶段
     }
 

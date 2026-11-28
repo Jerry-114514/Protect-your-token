@@ -2,3 +2,5 @@
 /.vscode/
 /CMakeUserPresets.json
 token-progress.txt
+/token-save.txt
+/token-save.tmp-*/

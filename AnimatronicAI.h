@@ -35,6 +35,7 @@ public:
     AnimatronicAI(const AnimatronicAI&) = delete;
     // 禁止拷贝构造（持有 unique_ptr，不可浅拷贝）
     AnimatronicAI& operator=(const AnimatronicAI&) = delete;
+    AnimatronicAI& operator=(AnimatronicAI&& other) noexcept;
     // 禁止拷贝赋值
 
     void reset(int night);
@@ -45,7 +46,7 @@ public:
     // 固定随机种子（测试复现用）
     void saveState(std::ostream& os) const;
     // 把配置和每个玩偶的状态写入流（存档）
-    bool loadState(std::istream& is);
+    bool loadState(std::istream& is, bool includesRandomState = true);
     // 从流恢复配置和每个玩偶的状态（读档）
     void update(float dt, float nightElapsed, int watchedRoom,
                 bool leftDoorClosed = false, bool rightDoorClosed = false);

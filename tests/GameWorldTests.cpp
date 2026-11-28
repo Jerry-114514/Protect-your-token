@@ -335,8 +335,10 @@ void testSaveLoadAndPause() {
     world.pause();                                     // 暂停
     require(world.isPaused(), "Pause flag not set");   // 暂停标志置位
     const float powerPaused = world.snapshot().power;  // 记录暂停前电量
+    world.handleCommand({CommandType::ToggleLeftDoor});
     world.update(10.f);                                // 暂停期间推进 10 秒
     require(world.snapshot().power == powerPaused, "Pause still advanced"); // 电量应不变
+    require(world.snapshot().leftDoorClosed, "Paused world accepted a door command");
     world.resume();                                    // 恢复
     require(!world.isPaused(), "Resume flag not cleared"); // 标志清除
 
@@ -362,6 +364,39 @@ void testSaveLoadAndPause() {
     // —— 坏档应被拒绝 ——
     std::istringstream bad("NOT_A_SAVE 1 2 3");        // 错误格式
     require(!world.loadGame(bad), "Corrupt save accepted"); // 拒绝坏档
+
+    // 损坏发生在 AI 或随机数段时，前面的字段也不能提交。
+    std::istringstream truncated(save.str().substr(0, save.str().size() / 2));
+    std::ostringstream beforeFailure, afterFailure;
+    require(restored.saveGame(beforeFailure), "Failed to capture before-state");
+    require(!restored.loadGame(truncated), "Truncated save accepted");
+    require(restored.saveGame(afterFailure) && beforeFailure.str() == afterFailure.str(),
+            "Failed load modified the active night");
+
+    // 保存暂停状态和 RNG，读档后执行相同操作应推进到相同状态。
+    world.pause();
+    std::ostringstream pausedSave;
+    require(world.saveGame(pausedSave), "Paused save failed");
+    std::istringstream pausedInput(pausedSave.str());
+    require(restored.loadGame(pausedInput) && restored.isPaused(), "Paused state was lost");
+    world.resume();
+    restored.resume();
+    world.update(70.f);
+    restored.update(70.f);
+    std::ostringstream continued, loadedContinuation;
+    require(world.saveGame(continued) && restored.saveGame(loadedContinuation) &&
+            continued.str() == loadedContinuation.str(), "Restored simulation or RNG diverged");
+
+    // 旧版完整存档只有角色状态，尚无随机引擎和暂停字段。
+    std::istringstream legacy(
+        "SAVEGAME_V1\n"
+        "1 1 0 0 100 0 0 0\n"
+        "0 0 0 0 0 0 0\n"
+        "100 1 0.05\n0 -1\n"
+        "0.4\n1 1 0\n0 1 0\n0 1 0\n0 1 0\n0 1 0\n0 1 0\n"
+        "0 1 0 0 0 6 0\n");
+    require(restored.loadGame(legacy) && !restored.isPaused() && restored.snapshot().night == 1 &&
+            restored.snapshot().animatronics.size() == 1, "V1 save could not be loaded");
 }
 } // namespace
 

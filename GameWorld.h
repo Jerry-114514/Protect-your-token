@@ -57,6 +57,7 @@ public:
     std::vector<GameEvent> drainEvents(); // 取走并清空事件
 
 private:
+    bool readGame(std::istream& input);
     void emit(GameEventType type, int animatronicId = -1, int room = -1);
     // 写入一条事件
     void triggerJumpscare(int animatronicId);

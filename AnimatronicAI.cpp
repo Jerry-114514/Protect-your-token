@@ -1,4 +1,6 @@
 #include "AnimatronicAI.h"
+#include <cmath>
+#include <utility>
 // 引入本类声明
 
 #include "Animatronic.h"
@@ -55,6 +57,22 @@ std::unique_ptr<Animatronic> makeAnimatronic(AnimatronicType type) {
 AnimatronicAI::AnimatronicAI() = default;
 // 默认构造（rng_ 用 random_device 初始化）
 AnimatronicAI::~AnimatronicAI() = default;
+
+AnimatronicAI& AnimatronicAI::operator=(AnimatronicAI&& other) noexcept {
+    if (this == &other) return *this;
+    animatronics_ = std::move(other.animatronics_);
+    deepSeek_ = std::exchange(other.deepSeek_, nullptr);
+    douBao_ = std::exchange(other.douBao_, nullptr);
+    states_ = std::move(other.states_);
+    movedIds_ = std::move(other.movedIds_);
+    reachedPlayer_ = other.reachedPlayer_;
+    intruderId_ = other.intruderId_;
+    aggression_ = other.aggression_;
+    settings_ = other.settings_;
+    rng_ = std::move(other.rng_);
+    for (const auto& actor : animatronics_) actor->bindRandom(rng_);
+    return *this;
+}
 // 默认析构（unique_ptr 自动释放）
 
 // 故事模式开局：第 1..5 夜依次加入 GPT、Claude、Qwen、DouBao、DeepSeek。
@@ -226,22 +244,32 @@ void AnimatronicAI::saveState(std::ostream& os) const {
         a->saveState(os);                            // 玩偶自身状态
         os << '\n';                                  // 每个玩偶一行
     }
+    os << rng_ << '\n';
 }
 
 // 读档：先读配置并按配置重建玩偶，再逐个恢复玩偶的动态状态。
-bool AnimatronicAI::loadState(std::istream& is) {
+bool AnimatronicAI::loadState(std::istream& is, bool includesRandomState) {
     float aggression = 0.f;                          // 暂存前进成功率
-    if (!(is >> aggression)) return false;           // 读前进成功率失败
+    if (!(is >> aggression) || !std::isfinite(aggression) || aggression < 0.f || aggression > 1.f)
+        return false;
     CustomModeSettings settings;                     // 重建用的配置
     for (int i = 0; i < kAnimatronicCount; ++i) {
         auto& s = settings.ai[i];                    // 该角色配置
         if (!(is >> s.enabled >> s.moveSpeed >> s.restSeconds)) return false; // 读配置失败
     }
+    if (!settings.isValid()) return false;
     reset(settings);                                 // 按配置重建玩偶（会重设 aggression_）
     aggression_ = aggression;                        // 恢复保存的前进成功率
     for (const auto& a : animatronics_) {
-        a->loadState(is);                            // 恢复每个玩偶状态
+        a->loadState(is);
+        if (!is) return false;
+        if (a->reachedPlayer()) {
+            if (reachedPlayer_) return false;
+            reachedPlayer_ = true;
+            intruderId_ = a->state().id;
+        }
     }
+    if (includesRandomState && !(is >> rng_)) return false;
     rebuildStates();                                 // 刷新聚合状态
     return static_cast<bool>(is);                    // 流是否仍可用
 }

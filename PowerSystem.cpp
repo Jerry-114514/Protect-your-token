@@ -1,4 +1,5 @@
 #include "PowerSystem.h"
+#include <cmath>
 // 引入本类的声明
 #include <ostream>
 // 引入 std::ostream（saveState 写入用）
@@ -43,6 +44,8 @@ void PowerSystem::saveState(std::ostream& os) const {
 
 // 读档：读回这三个值。
 bool PowerSystem::loadState(std::istream& is) {
-    is >> power_ >> drainMultiplier_ >> cameraDrain_;
-    return static_cast<bool>(is);
+    return (is >> power_ >> drainMultiplier_ >> cameraDrain_) &&
+        std::isfinite(power_) && power_ >= 0.0 && power_ <= 1000000.0 &&
+        std::isfinite(drainMultiplier_) && drainMultiplier_ >= 0.0 && drainMultiplier_ <= 100.0 &&
+        std::isfinite(cameraDrain_) && cameraDrain_ >= 0.0 && cameraDrain_ <= 100.0;
 }

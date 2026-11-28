@@ -74,10 +74,10 @@ protected:
     // 读取公共字段，恢复类型/路线/房间/到门/入侵标记。
     void loadCommon(std::istream& is) {
         int type = 0, route = 0;
-        is >> type >> route >> state_.room >> state_.atDoor >> reachedPlayer_;
-        state_.type = static_cast<AnimatronicType>(type);
-        state_.id = type;
-        state_.route = static_cast<Route>(route);
+        if (!(is >> type >> route >> state_.room >> state_.atDoor >> reachedPlayer_)) return;
+        if (type != state_.id || route != static_cast<int>(state_.route) ||
+            state_.room < 0 || state_.room >= kPathLength)
+            is.setstate(std::ios::failbit);
     }
 
     AnimatronicState state_;      // 位置/路线/是否到门，渲染层直接读

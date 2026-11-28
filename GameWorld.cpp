@@ -10,6 +10,9 @@
 #include <ostream>
 // 引入 std::ostream
 #include <iomanip>
+#include <locale>
+#include <sstream>
+#include <utility>
 // 引入 std::setprecision（存档时保证浮点精度）
 
 // 故事模式开局：重置所有子系统到第 night 夜的初始状态。
@@ -281,28 +284,41 @@ bool GameWorld::isPaused() const {
 
 // 存档：把完整游戏进度写成带版本号的文本。
 // 格式：首行魔数，随后是 GameWorld 自身字段、电力、摄像头、AI 三块。
-bool GameWorld::saveGame(std::ostream& out) const {
-    out << std::setprecision(17);             // 提高精度，保证浮点数无损往返
-    out << "SAVEGAME_V1\n";                   // 版本魔数
+bool GameWorld::saveGame(std::ostream& output) const {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17);
+    out << "SAVEGAME_V2\n";
     out << static_cast<int>(state_) << ' ' << night_ << ' '
         << customMode_ << ' ' << customUnlocked_ << ' '
         << totalPower_ << ' ' << nightElapsed_ << ' '
         << pendingTime_ << ' ' << currentHour_ << '\n'; // 顶层字段
     out << leftDoorClosed_ << ' ' << rightDoorClosed_ << ' '
         << leftDetectOn_ << ' ' << rightDetectOn_ << ' '
-        << jumpscareTimer_ << ' ' << dsWasHumming_ << ' ' << dsWasCrawling_ << '\n'; // 防御与阶段跟踪
+        << jumpscareTimer_ << ' ' << dsWasHumming_ << ' ' << dsWasCrawling_
+        << ' ' << paused_ << '\n';
     power_.saveState(out);                    // 电力
     out << '\n';
     cameras_.saveState(out);                  // 摄像头
     out << '\n';
     ai_.saveState(out);                       // AI
-    return static_cast<bool>(out);            // 流是否仍可用
+    if (!out) return false;
+    const std::string data = out.str();
+    return static_cast<bool>(output.write(data.data(), static_cast<std::streamsize>(data.size())));
 }
 
-// 读档：从流恢复完整游戏进度。魔数或关键字段非法则失败。
 bool GameWorld::loadGame(std::istream& in) {
+    GameWorld loaded;
+    if (!loaded.readGame(in)) return false;
+    loaded.customUnlocked_ = loaded.customUnlocked_ || customUnlocked_;
+    *this = std::move(loaded);
+    return true;
+}
+
+bool GameWorld::readGame(std::istream& in) {
     std::string magic;                        // 版本魔数
-    if (!(in >> magic) || magic != "SAVEGAME_V1") return false; // 不是本存档格式
+    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2")) return false;
+    const bool version2 = magic == "SAVEGAME_V2";
     int state = 0;                            // 顶层状态（先读成 int）
     if (!(in >> state >> night_ >> customMode_ >> customUnlocked_
               >> totalPower_ >> nightElapsed_ >> pendingTime_ >> currentHour_))
@@ -310,10 +326,20 @@ bool GameWorld::loadGame(std::istream& in) {
     if (!(in >> leftDoorClosed_ >> rightDoorClosed_ >> leftDetectOn_ >> rightDetectOn_
              >> jumpscareTimer_ >> dsWasHumming_ >> dsWasCrawling_))
         return false;                         // 防御字段读失败
+    if (version2 && !(in >> paused_)) return false;
+    if (state < static_cast<int>(GameState::NightIntro) || state > static_cast<int>(GameState::Victory) ||
+        night_ < 1 || night_ > 5 || (customMode_ && (night_ != 5 || !customUnlocked_)) ||
+        !std::isfinite(totalPower_) || totalPower_ < 0.f || totalPower_ > 1000000.f ||
+        !std::isfinite(nightElapsed_) || nightElapsed_ < 0.f || nightElapsed_ > 6 * kHourDuration ||
+        currentHour_ != static_cast<int>(nightElapsed_ / kHourDuration) ||
+        !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
+        !std::isfinite(jumpscareTimer_) || jumpscareTimer_ < 0.f || jumpscareTimer_ > kJumpscareDuration)
+        return false;
     if (!power_.loadState(in)) return false;  // 电力读失败
     if (!cameras_.loadState(in)) return false;// 摄像头读失败
-    if (!ai_.loadState(in)) return false;     // AI 读失败
-    state_ = static_cast<GameState>(state);   // 最后再提交顶层状态
-    paused_ = false;                          // 读档后默认不暂停
-    return true;                              // 成功
+    if (power_.level() > totalPower_ || !ai_.loadState(in, version2)) return false;
+    in >> std::ws;
+    if (in.bad() || !in.eof()) return false;
+    state_ = static_cast<GameState>(state);
+    return true;
 }

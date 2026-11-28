@@ -79,7 +79,14 @@ public:
     void loadState(std::istream& is) override {
         loadCommon(is);                                     // 公共字段
         int phase = 0;                                      // 暂存阶段枚举值
-        is >> phase >> unseal_ >> dashElapsed_ >> startRoom_; // 私有字段
+        if (!(is >> phase >> unseal_ >> dashElapsed_ >> startRoom_)) return;
+        if (phase < static_cast<int>(Phase::Sealing) || phase > static_cast<int>(Phase::Dashing) ||
+            !std::isfinite(unseal_) || unseal_ < 0.f || unseal_ > 1.f ||
+            !std::isfinite(dashElapsed_) || dashElapsed_ < 0.f || dashElapsed_ > kDashDuration ||
+            startRoom_ < 0 || startRoom_ >= kPathLength - 1) {
+            is.setstate(std::ios::failbit);
+            return;
+        }
         phase_ = static_cast<Phase>(phase);                 // 恢复阶段
     }
 

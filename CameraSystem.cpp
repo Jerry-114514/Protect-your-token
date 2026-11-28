@@ -24,6 +24,5 @@ void CameraSystem::saveState(std::ostream& os) const {
 
 // 读档：读回开启状态和当前画面。
 bool CameraSystem::loadState(std::istream& is) {
-    is >> open_ >> current_;
-    return static_cast<bool>(is);
+    return (is >> open_ >> current_) && current_ >= -1 && current_ < kCameraCount;
 }

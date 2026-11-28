@@ -77,7 +77,9 @@ public:
     // 读档：先读公共字段，再读自己的两个计时器。
     void loadState(std::istream& is) override {
         loadCommon(is);                                     // 公共字段
-        is >> moveTimer_ >> attackTimer_;                   // 两个计时器
+        if ((is >> moveTimer_ >> attackTimer_) &&
+            (!std::isfinite(moveTimer_) || !std::isfinite(attackTimer_)))
+            is.setstate(std::ios::failbit);
     }
 
 protected:

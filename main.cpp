@@ -9,6 +9,10 @@
 // 引入文件流（读写存档）
 #include <string>
 // 引入 std::string
+#include <filesystem>
+#include <limits>
+#include <random>
+#include <sstream>
 
 // 命令行演示入口：用最简的文本界面驱动 GameWorld，展示后端怎么被调用。
 // 真实前端可以用同样的 snapshot / drainEvents 接口。
@@ -58,12 +62,120 @@ const char* doorState(bool closed) {
     return closed ? "closed" : "open"; // 关/开
 }
 
+constexpr auto kSavePath = "token-save.txt";
+
+bool saveNight(const GameWorld& world) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const fs::path directory = std::string("token-save.tmp-") + std::to_string(std::random_device{}());
+    if (!fs::create_directory(directory, error)) return false;
+    const fs::path temp = directory / kSavePath;
+    std::ofstream output(temp);
+    const bool written = world.saveGame(output);
+    output.close();
+    if (written && output) {
+        fs::rename(temp, kSavePath, error);
+        if (!error) {
+            fs::remove(directory, error);
+            return true;
+        }
+    }
+    fs::remove(temp, error);
+    fs::remove(directory, error);
+    return false;
+}
+
+bool loadNight(GameWorld& world) {
+    std::ifstream input(kSavePath);
+    if (!input || !world.loadGame(input)) return false;
+    world.pause();
+    return true;
+}
+
+void printStatus(const GameWorld& world) {
+    const GameSnapshot snap = world.snapshot();
+    std::cout << "Night " << snap.night << (snap.customMode ? " (custom)" : "")
+              << "  " << stateName(snap.state) << (snap.paused ? " [PAUSED]" : "")
+              << "  hour=" << snap.hour << "  power=" << snap.power << '/' << snap.totalPower
+              << "  L=" << doorState(snap.leftDoorClosed)
+              << (snap.leftDoorAI ? " [AI]" : "")
+              << "  R=" << doorState(snap.rightDoorClosed)
+              << (snap.rightDoorAI ? " [AI]" : "")
+              << "  det=" << (snap.leftDetectOn ? "L" : "") << (snap.rightDetectOn ? "R" : "")
+              << "  cam=" << (snap.cameraOpen ? std::to_string(snap.currentCamera) : "off");
+    if (snap.deepSeekHumming) std::cout << "  [DeepSeek HUMMING]";
+    if (snap.deepSeekCrawling) std::cout << "  [DeepSeek CRAWLING]";
+    if (snap.douBaoDashing) std::cout << "  [DouBao DASHING]";
+    for (const auto& actor : snap.animatronics) {
+        if (snap.cameraOpen && actor.room == snap.currentCamera)
+            std::cout << "  " << animatronicName(actor.type);
+    }
+    std::cout << '\n';
+}
+
+void playNight(GameWorld& world) {
+    const char* help = "step [1-60] | pause | resume | save | load | status | quit\n"
+                       "left | right | detect-left | detect-right | cam <0-4> | cam-off | basin\n";
+    std::cout << help;
+    printStatus(world);
+    std::string line;
+    while (std::cout << "> " && std::getline(std::cin, line)) {
+        std::istringstream input(line);
+        std::string command;
+        if (!(input >> command)) continue;
+        if (command == "quit") break;
+        if (command == "pause") world.pause();
+        else if (command == "resume") world.resume();
+        else if (command == "save") {
+            std::cout << (saveNight(world) ? "Saved token-save.txt.\n" : "Unable to save the night.\n");
+        } else if (command == "load") {
+            std::cout << (loadNight(world) ? "Loaded. Enter resume to continue.\n" : "Unable to load the night.\n");
+        } else if (command == "step") {
+            int seconds = 1;
+            input >> std::ws;
+            if (!input.eof() && (!(input >> seconds) || seconds < 1 || seconds > 60)) {
+                std::cout << "Enter between 1 and 60 seconds.\n";
+                continue;
+            }
+            world.update(static_cast<float>(seconds));
+        } else if (command == "left") world.handleCommand({CommandType::ToggleLeftDoor});
+        else if (command == "right") world.handleCommand({CommandType::ToggleRightDoor});
+        else if (command == "detect-left") world.handleCommand({CommandType::ToggleLeftDetect});
+        else if (command == "detect-right") world.handleCommand({CommandType::ToggleRightDetect});
+        else if (command == "cam") {
+            int room = -1;
+            if (!(input >> room) || room < 0 || room >= CameraSystem::kCameraCount) {
+                std::cout << "Enter a camera number from 0 to 4.\n";
+                continue;
+            }
+            if (!world.snapshot().cameraOpen) world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, room});
+        } else if (command == "cam-off") world.handleCommand({CommandType::CloseCamera});
+        else if (command == "basin") world.handleCommand({CommandType::ApplyBasin});
+        else if (command != "status") {
+            std::cout << help;
+            continue;
+        }
+        for (const auto& event : world.drainEvents()) {
+            std::cout << "  [event] " << eventName(event.type);
+            if (event.type != GameEventType::AnimatronicMoved && event.animatronicId >= 0)
+                std::cout << ' ' << animatronicName(static_cast<AnimatronicType>(event.animatronicId));
+            std::cout << '\n';
+        }
+        printStatus(world);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    const bool custom = argc > 1 && std::string(argv[1]) == "--custom"; // 是否 --custom 模式
+    const std::string first = argc > 1 ? argv[1] : "";
+    const bool loading = first == "--load";
+    const bool interactive = first == "--play" || loading;
+    const int argument = first == "--play" ? 2 : 1;
+    const bool custom = argc > argument && std::string(argv[argument]) == "--custom";
     int night = 5;                                     // 默认第 5 夜
-    if (argc > 1 && !custom) night = std::atoi(argv[1]); // 非 --custom 时解析夜数
+    if (argc > argument && !custom && !loading) night = std::atoi(argv[argument]);
     if (night < 1) night = 1;                          // 下界
     if (night > 5) night = 5;                          // 上界
 
@@ -73,7 +185,13 @@ int main(int argc, char** argv) {
         std::ifstream progress("token-progress.txt");  // 打开存档
         world.loadProgress(progress);                  // 恢复解锁状态
     }
-    if (custom) {
+    if (loading) {
+        if (!loadNight(world)) {
+            std::cerr << "Unable to load token-save.txt.\n";
+            return 1;
+        }
+        std::cout << "Loaded. Enter resume to continue.\n";
+    } else if (custom) {
         // 自定义模式：未解锁时先要作弊码，解锁后写档。
         if (!world.customModeUnlocked()) {
             std::cout << "Custom mode locked. Enter cheat code: "; // 提示输入
@@ -113,68 +231,73 @@ int main(int argc, char** argv) {
     } else {
         world.startNight(night);                       // 普通模式开局
     }
-    std::cout << "=== Night " << night << " ("
-              << world.snapshot().animatronics.size() << " animatronics) ===\n"; // 打印开局信息
+    if (interactive) {
+        if (custom) std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        playNight(world);
+    } else {
+        std::cout << "=== Night " << night << " ("
+                  << world.snapshot().animatronics.size() << " animatronics) ===\n"; // 打印开局信息
 
-    // 演示：每 1 秒推进一帧
-    for (int second = 0; second < 400; ++second) {
-        if (second == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
-                      world.handleCommand({CommandType::ToggleRightDoor}); } // 第 2 秒关两门
-        if (second == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
-                      world.handleCommand({CommandType::ToggleRightDetect}); } // 第 4 秒开两侧检测
-        if (second == 8) world.handleCommand({CommandType::OpenCamera}); // 第 8 秒开摄像头
+        // 演示：每 1 秒推进一帧
+        for (int second = 0; second < 400; ++second) {
+            if (second == 2) { world.handleCommand({CommandType::ToggleLeftDoor});
+                          world.handleCommand({CommandType::ToggleRightDoor}); } // 第 2 秒关两门
+            if (second == 4) { world.handleCommand({CommandType::ToggleLeftDetect});
+                          world.handleCommand({CommandType::ToggleRightDetect}); } // 第 4 秒开两侧检测
+            if (second == 8) world.handleCommand({CommandType::OpenCamera}); // 第 8 秒开摄像头
 
-        world.update(1.0f);                            // 推进 1 秒（内部按 1/32 步细分）
+            world.update(1.0f);                            // 推进 1 秒（内部按 1/32 步细分）
 
-        GameSnapshot snap = world.snapshot();          // 取快照
+            GameSnapshot snap = world.snapshot();          // 取快照
 
-        // DeepSeek 开始哼歌 -> 在监控里找到它，带上铁盆
-        if (snap.deepSeekHumming) {
-            int dsRoom = -1;                           // DeepSeek 藏身房间
-            for (const AnimatronicState& a : snap.animatronics)
-                if (a.type == AnimatronicType::DeepSeek) dsRoom = a.room; // 找到 DeepSeek 的房间
-            if (dsRoom >= 0) {
-                world.handleCommand({CommandType::SelectCamera, dsRoom}); // 切到该房间
-                world.handleCommand({CommandType::ApplyBasin});           // 扣铁盆
+            // DeepSeek 开始哼歌 -> 在监控里找到它，带上铁盆
+            if (snap.deepSeekHumming) {
+                int dsRoom = -1;                           // DeepSeek 藏身房间
+                for (const AnimatronicState& a : snap.animatronics)
+                    if (a.type == AnimatronicType::DeepSeek) dsRoom = a.room; // 找到 DeepSeek 的房间
+                if (dsRoom >= 0) {
+                    world.handleCommand({CommandType::SelectCamera, dsRoom}); // 切到该房间
+                    world.handleCommand({CommandType::ApplyBasin});           // 扣铁盆
+                }
             }
-        }
 
-        if (second % 10 == 0) {
-            // 每 10 秒打印一次状态摘要。
-            std::cout << stateName(snap.state)
-                      << "  hour=" << snap.hour
-                      << "  power=" << static_cast<int>(snap.power)
-                      << "  L=" << doorState(snap.leftDoorClosed)
-                      << "  R=" << doorState(snap.rightDoorClosed)
-                      << "  det=" << (snap.leftDetectOn ? "L" : "") << (snap.rightDetectOn ? "R" : "")
-                      << "  cam=" << snap.currentCamera;
-            if (snap.leftDoorAI)  std::cout << "  [LEFT DOOR AI!]";   // 左门检测提示
-            if (snap.rightDoorAI) std::cout << "  [RIGHT DOOR AI!]";  // 右门检测提示
-            if (snap.deepSeekHumming) std::cout << "  [DeepSeek HUMMING]";   // DeepSeek 哼歌
-            if (snap.deepSeekCrawling) std::cout << "  [DeepSeek CRAWLING]"; // DeepSeek 爬行
-            std::cout << "  anims:";
-            for (const AnimatronicState& a : snap.animatronics) {
-                std::cout << " " << animatronicName(a.type) << "@" << routeTag(a.route)
-                          << a.room << (a.atDoor ? "!" : ""); // 名字@路线房间，到门加 !
+            if (second % 10 == 0) {
+                // 每 10 秒打印一次状态摘要。
+                std::cout << stateName(snap.state)
+                          << "  hour=" << snap.hour
+                          << "  power=" << static_cast<int>(snap.power)
+                          << "  L=" << doorState(snap.leftDoorClosed)
+                          << "  R=" << doorState(snap.rightDoorClosed)
+                          << "  det=" << (snap.leftDetectOn ? "L" : "") << (snap.rightDetectOn ? "R" : "")
+                          << "  cam=" << snap.currentCamera;
+                if (snap.leftDoorAI)  std::cout << "  [LEFT DOOR AI!]";   // 左门检测提示
+                if (snap.rightDoorAI) std::cout << "  [RIGHT DOOR AI!]";  // 右门检测提示
+                if (snap.deepSeekHumming) std::cout << "  [DeepSeek HUMMING]";   // DeepSeek 哼歌
+                if (snap.deepSeekCrawling) std::cout << "  [DeepSeek CRAWLING]"; // DeepSeek 爬行
+                std::cout << "  anims:";
+                for (const AnimatronicState& a : snap.animatronics) {
+                    std::cout << " " << animatronicName(a.type) << "@" << routeTag(a.route)
+                              << a.room << (a.atDoor ? "!" : ""); // 名字@路线房间，到门加 !
+                }
+                std::cout << "\n";
             }
-            std::cout << "\n";
-        }
 
-        for (const GameEvent& e : world.drainEvents()) {
-            // 打印并清空本帧事件。
-            std::cout << "  [event] " << eventName(e.type); // 事件名
-            if (e.animatronicId >= 0)
-                std::cout << " " << animatronicName(static_cast<AnimatronicType>(e.animatronicId)); // 相关角色
-            if (e.type == GameEventType::HourChanged) {
-                std::cout << " hour=" << e.room; // HourChanged 的 room 复用为小时数
-            } else if (e.room >= 0) {
-                std::cout << " room=" << e.room; // 相关房间
+            for (const GameEvent& e : world.drainEvents()) {
+                // 打印并清空本帧事件。
+                std::cout << "  [event] " << eventName(e.type); // 事件名
+                if (e.animatronicId >= 0)
+                    std::cout << " " << animatronicName(static_cast<AnimatronicType>(e.animatronicId)); // 相关角色
+                if (e.type == GameEventType::HourChanged) {
+                    std::cout << " hour=" << e.room; // HourChanged 的 room 复用为小时数
+                } else if (e.room >= 0) {
+                    std::cout << " room=" << e.room; // 相关房间
+                }
+                std::cout << "\n";
             }
-            std::cout << "\n";
-        }
 
-        if (snap.state == GameState::GameOver || snap.state == GameState::Victory)
-            break; // 终局就停
+            if (snap.state == GameState::GameOver || snap.state == GameState::Victory)
+                break; // 终局就停
+        }
     }
 
     GameSnapshot snap = world.snapshot();              // 最终快照
