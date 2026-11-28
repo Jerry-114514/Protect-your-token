@@ -81,6 +81,20 @@ public:
     bool neutralized() const { return phase_ == Phase::Neutralized; } // 是否已扣盆
     int room() const { return state_.room; }                       // 当前房间
 
+    // 存档：公共字段 + 阶段/各计时器/已爬段数。
+    void saveState(std::ostream& os) const override {
+        saveCommon(os);                                     // 公共字段
+        os << static_cast<int>(phase_) << ' ' << humTimer_ << ' ' << crawlTimer_ << ' '
+           << neutralizedTimer_ << ' ' << ventSteps_ << ' '; // 私有字段
+    }
+    // 读档：公共字段 + 私有字段。
+    void loadState(std::istream& is) override {
+        loadCommon(is);                                     // 公共字段
+        int phase = 0;                                      // 暂存阶段枚举值
+        is >> phase >> humTimer_ >> crawlTimer_ >> neutralizedTimer_ >> ventSteps_; // 私有字段
+        phase_ = static_cast<Phase>(phase);                 // 恢复阶段
+    }
+
 private:
     enum class Phase { Dormant, Humming, Neutralized, Crawling }; // 四阶段
 

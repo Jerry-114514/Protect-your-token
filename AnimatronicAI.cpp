@@ -20,6 +20,10 @@
 // 引入 std::clamp 等
 #include <memory>
 // 引入 std::make_unique
+#include <ostream>
+// 引入 std::ostream（saveState 写入用）
+#include <istream>
+// 引入 std::istream（loadState 读取用）
 
 namespace {
 // 匿名命名空间：工厂函数只在本文可见
@@ -209,6 +213,37 @@ bool AnimatronicAI::isAtDoor(Route route) const {
     }
     return false;
     // 没有则返回 false
+}
+
+// 存档：写前进成功率、每个角色的配置、以及每个玩偶的动态状态。
+void AnimatronicAI::saveState(std::ostream& os) const {
+    os << aggression_ << '\n';                       // 前进成功率
+    for (int i = 0; i < kAnimatronicCount; ++i) {
+        const auto& s = settings_.ai[i];             // 该角色配置
+        os << s.enabled << ' ' << s.moveSpeed << ' ' << s.restSeconds << '\n'; // 上场/速度/休息
+    }
+    for (const auto& a : animatronics_) {
+        a->saveState(os);                            // 玩偶自身状态
+        os << '\n';                                  // 每个玩偶一行
+    }
+}
+
+// 读档：先读配置并按配置重建玩偶，再逐个恢复玩偶的动态状态。
+bool AnimatronicAI::loadState(std::istream& is) {
+    float aggression = 0.f;                          // 暂存前进成功率
+    if (!(is >> aggression)) return false;           // 读前进成功率失败
+    CustomModeSettings settings;                     // 重建用的配置
+    for (int i = 0; i < kAnimatronicCount; ++i) {
+        auto& s = settings.ai[i];                    // 该角色配置
+        if (!(is >> s.enabled >> s.moveSpeed >> s.restSeconds)) return false; // 读配置失败
+    }
+    reset(settings);                                 // 按配置重建玩偶（会重设 aggression_）
+    aggression_ = aggression;                        // 恢复保存的前进成功率
+    for (const auto& a : animatronics_) {
+        a->loadState(is);                            // 恢复每个玩偶状态
+    }
+    rebuildStates();                                 // 刷新聚合状态
+    return static_cast<bool>(is);                    // 流是否仍可用
 }
 
 bool AnimatronicAI::isDeepSeekHumming() const { return deepSeek_ && deepSeek_->humming(); }

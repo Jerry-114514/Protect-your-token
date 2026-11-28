@@ -9,6 +9,8 @@
 // 引入 std::istream
 #include <ostream>
 // 引入 std::ostream
+#include <iomanip>
+// 引入 std::setprecision（存档时保证浮点精度）
 
 // 故事模式开局：重置所有子系统到第 night 夜的初始状态。
 void GameWorld::startNight(int night) {
@@ -24,6 +26,7 @@ void GameWorld::startNight(int night) {
     leftDetectOn_ = false;                      // 左检测关
     rightDetectOn_ = false;                     // 右检测关
     jumpscareTimer_ = 0.f;                      // Jumpscare 计时清零
+    paused_ = false;                            // 开局不暂停
     dsWasHumming_ = false;                      // DeepSeek 哼歌标记复位
     dsWasCrawling_ = false;                     // DeepSeek 爬行标记复位
     power_.reset();                             // 满电
@@ -97,7 +100,7 @@ void GameWorld::triggerJumpscare(int animatronicId) {
 
 // 处理玩家命令：只有 Playing 状态才响应，其余状态一律忽略。
 void GameWorld::handleCommand(const Command& cmd) {
-    if (state_ != GameState::Playing) return; // 非游玩状态不响应
+    if (state_ != GameState::Playing || paused_) return; // 非游玩状态或暂停时不响应
 
     switch (cmd.type) {
     case CommandType::ToggleLeftDoor:
@@ -144,6 +147,7 @@ void GameWorld::disableDefenses() {
 
 // 每帧推进入口：把外部传入的 dt 累积后按固定步长细分执行。
 void GameWorld::update(float dt) {
+    if (paused_) return;                          // 暂停时不推进
     if (!std::isfinite(dt) || dt <= 0.f) return; // 非法 dt 直接忽略
 
     pendingTime_ += dt;                      // 累加待推进时间
@@ -248,6 +252,7 @@ GameSnapshot GameWorld::snapshot() const {
     s.deepSeekNeutralized = ai_.isDeepSeekNeutralized(); // DeepSeek 扣盆
     s.douBaoDashing = ai_.douBaoDashing();    // DouBao 冲刺
     s.douBaoUnseal = ai_.douBaoUnseal();      // DouBao 解封进度
+    s.paused = paused_;                       // 是否暂停
     s.animatronics = ai_.states();            // 玩偶状态列表
     return s;                                 // 返回快照
 }
@@ -257,4 +262,58 @@ std::vector<GameEvent> GameWorld::drainEvents() {
     std::vector<GameEvent> out;               // 输出容器
     out.swap(events_);                        // 交换，原队列变空
     return out;                               // 返回取走的事件
+}
+
+// 暂停：置位暂停标志。暂停期间 update 不推进、handleCommand 不响应。
+void GameWorld::pause() {
+    paused_ = true;                           // 置暂停标志
+}
+
+// 恢复：清除暂停标志，继续推进。
+void GameWorld::resume() {
+    paused_ = false;                          // 清暂停标志
+}
+
+// 是否处于暂停。
+bool GameWorld::isPaused() const {
+    return paused_;                           // 返回暂停标志
+}
+
+// 存档：把完整游戏进度写成带版本号的文本。
+// 格式：首行魔数，随后是 GameWorld 自身字段、电力、摄像头、AI 三块。
+bool GameWorld::saveGame(std::ostream& out) const {
+    out << std::setprecision(17);             // 提高精度，保证浮点数无损往返
+    out << "SAVEGAME_V1\n";                   // 版本魔数
+    out << static_cast<int>(state_) << ' ' << night_ << ' '
+        << customMode_ << ' ' << customUnlocked_ << ' '
+        << totalPower_ << ' ' << nightElapsed_ << ' '
+        << pendingTime_ << ' ' << currentHour_ << '\n'; // 顶层字段
+    out << leftDoorClosed_ << ' ' << rightDoorClosed_ << ' '
+        << leftDetectOn_ << ' ' << rightDetectOn_ << ' '
+        << jumpscareTimer_ << ' ' << dsWasHumming_ << ' ' << dsWasCrawling_ << '\n'; // 防御与阶段跟踪
+    power_.saveState(out);                    // 电力
+    out << '\n';
+    cameras_.saveState(out);                  // 摄像头
+    out << '\n';
+    ai_.saveState(out);                       // AI
+    return static_cast<bool>(out);            // 流是否仍可用
+}
+
+// 读档：从流恢复完整游戏进度。魔数或关键字段非法则失败。
+bool GameWorld::loadGame(std::istream& in) {
+    std::string magic;                        // 版本魔数
+    if (!(in >> magic) || magic != "SAVEGAME_V1") return false; // 不是本存档格式
+    int state = 0;                            // 顶层状态（先读成 int）
+    if (!(in >> state >> night_ >> customMode_ >> customUnlocked_
+              >> totalPower_ >> nightElapsed_ >> pendingTime_ >> currentHour_))
+        return false;                         // 顶层字段读失败
+    if (!(in >> leftDoorClosed_ >> rightDoorClosed_ >> leftDetectOn_ >> rightDetectOn_
+             >> jumpscareTimer_ >> dsWasHumming_ >> dsWasCrawling_))
+        return false;                         // 防御字段读失败
+    if (!power_.loadState(in)) return false;  // 电力读失败
+    if (!cameras_.loadState(in)) return false;// 摄像头读失败
+    if (!ai_.loadState(in)) return false;     // AI 读失败
+    state_ = static_cast<GameState>(state);   // 最后再提交顶层状态
+    paused_ = false;                          // 读档后默认不暂停
+    return true;                              // 成功
 }

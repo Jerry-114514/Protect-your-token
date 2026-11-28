@@ -1,5 +1,9 @@
 #include "CameraSystem.h"
 // 引入本类的声明
+#include <ostream>
+// 引入 std::ostream（saveState 写入用）
+#include <istream>
+// 引入 std::istream（loadState 读取用）
 
 void CameraSystem::reset() {
     open_ = false;   // 关闭摄像头
@@ -11,4 +15,15 @@ void CameraSystem::select(int cameraId) {
     if (cameraId >= 0 && cameraId < kCameraCount) {
         current_ = cameraId; // 只接受合法范围内的摄像头 id
     }
+}
+
+// 存档：写开启状态和当前画面。
+void CameraSystem::saveState(std::ostream& os) const {
+    os << open_ << ' ' << current_;
+}
+
+// 读档：读回开启状态和当前画面。
+bool CameraSystem::loadState(std::istream& is) {
+    is >> open_ >> current_;
+    return static_cast<bool>(is);
 }

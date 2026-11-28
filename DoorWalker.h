@@ -69,6 +69,17 @@ public:
         }
     }
 
+    // 存档：先写公共字段，再写自己的两个计时器。
+    void saveState(std::ostream& os) const override {
+        saveCommon(os);                                     // 公共字段
+        os << moveTimer_ << ' ' << attackTimer_ << ' ';     // 前进计时 + 门口停留计时
+    }
+    // 读档：先读公共字段，再读自己的两个计时器。
+    void loadState(std::istream& is) override {
+        loadCommon(is);                                     // 公共字段
+        is >> moveTimer_ >> attackTimer_;                   // 两个计时器
+    }
+
 protected:
     virtual bool freezesWhenWatched() const { return false; } // 被摄像头盯着是否暂停
     virtual bool realAI() const { return true; }              // 是否为真身（分身返回 false）

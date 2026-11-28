@@ -38,6 +38,16 @@ public:
     // 序列化解锁状态到流
     bool loadProgress(std::istream& input);
     // 从流恢复解锁状态
+    bool saveGame(std::ostream& output) const;
+    // 存档：把完整游戏进度写入流（含电力/摄像头/AI 状态）
+    bool loadGame(std::istream& input);
+    // 读档：从流恢复完整游戏进度
+    void pause();
+    // 暂停：冻结推进
+    void resume();
+    // 恢复：继续推进
+    bool isPaused() const;
+    // 是否处于暂停
     void handleCommand(const Command& cmd);
     // 处理玩家命令
     void update(float dt);
@@ -71,6 +81,8 @@ private:
     bool rightDetectOn_ = false;              // 右检测是否开启
 
     float jumpscareTimer_ = 0.f;              // Jumpscare 剩余过渡时间
+
+    bool paused_ = false;                     // 是否暂停（暂停时不推进、不响应命令）
 
     // DeepSeek 在上一逻辑步的阶段（用于发事件）
     bool dsWasHumming_ = false;               // 上一步是否在哼歌

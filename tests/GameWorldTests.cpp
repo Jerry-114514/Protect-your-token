@@ -321,6 +321,48 @@ void testCustomMode() {
             resting.states().front().room == 1 && slow.states().front().room == 0,
             "Per-AI speed or rest ignored"); // 快 > 休息(只走 1 格)；慢速原地不动
 }
+
+// 测试 6：暂停与完整存档/读档。
+void testSaveLoadAndPause() {
+    GameWorld world;                                   // 被测世界
+    world.startNight(3, 42);                           // 第 3 夜（GPT/Claude/Qwen）
+    world.handleCommand({CommandType::ToggleLeftDoor});   // 关左门
+    world.handleCommand({CommandType::OpenCamera});       // 开摄像头
+    world.handleCommand({CommandType::SelectCamera, 2});  // 切到房间 2
+    world.update(30.f);                                // 推进 30 秒
+
+    // —— 暂停：推进应被冻结 ——
+    world.pause();                                     // 暂停
+    require(world.isPaused(), "Pause flag not set");   // 暂停标志置位
+    const float powerPaused = world.snapshot().power;  // 记录暂停前电量
+    world.update(10.f);                                // 暂停期间推进 10 秒
+    require(world.snapshot().power == powerPaused, "Pause still advanced"); // 电量应不变
+    world.resume();                                    // 恢复
+    require(!world.isPaused(), "Resume flag not cleared"); // 标志清除
+
+    // —— 存档 -> 读档到新世界 ——
+    std::ostringstream save;                           // 内存存档
+    require(world.saveGame(save), "Save game failed"); // 存档成功
+    std::istringstream load(save.str());               // 从存档字符串构造读流
+    GameWorld restored;                                // 新世界
+    require(restored.loadGame(load), "Load game failed"); // 读档成功
+    const GameSnapshot a = world.snapshot();           // 存档时快照
+    const GameSnapshot b = restored.snapshot();        // 读档后快照
+    require(b.state == a.state && b.night == a.night && b.hour == a.hour,
+            "World header not restored");              // 顶层状态一致
+    require(b.power == a.power, "Power not restored"); // 电量一致
+    require(b.leftDoorClosed == a.leftDoorClosed && b.cameraOpen == a.cameraOpen &&
+            b.currentCamera == a.currentCamera, "Defenses not restored"); // 防御一致
+    require(b.animatronics.size() == a.animatronics.size(), "Roster not restored"); // 玩偶数量一致
+
+    // —— 读档后还能继续推进 ——
+    restored.update(1.f);                              // 推进 1 秒
+    require(restored.snapshot().state == GameState::Playing, "Restored world cannot advance"); // 还能玩
+
+    // —— 坏档应被拒绝 ——
+    std::istringstream bad("NOT_A_SAVE 1 2 3");        // 错误格式
+    require(!world.loadGame(bad), "Corrupt save accepted"); // 拒绝坏档
+}
 } // namespace
 
 int main() {
@@ -330,6 +372,7 @@ int main() {
         testDeepSeek();          // 测试 3
         testNightFiveDefense();  // 测试 4
         testCustomMode();        // 测试 5
+        testSaveLoadAndPause();  // 测试 6
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）

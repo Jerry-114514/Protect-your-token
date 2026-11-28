@@ -7,6 +7,10 @@
 // 引入自定义配置（CustomAISettings）
 #include <random>
 // 引入随机数引擎 std::mt19937
+#include <ostream>
+// 引入 std::ostream（saveState 写入用）
+#include <istream>
+// 引入 std::istream（loadState 读取用）
 
 // 每个玩偶的逻辑分散在各自的头文件里（GPT.h / Claude.h / Qwen.h / DouBao.h /
 // DeepSeek.h / FakeClaude.h）。本文件抽出它们的公共基类和每步更新所需的上下文，
@@ -33,6 +37,10 @@ public:
     // 纯虚：初始化 / 重置（子类必须实现）
     virtual void update(const AIContext& ctx) = 0;
     // 纯虚：每逻辑步推进（子类必须实现）
+    virtual void saveState(std::ostream& os) const = 0;
+    // 纯虚：把自身状态写入流（存档用）
+    virtual void loadState(std::istream& is) = 0;
+    // 纯虚：从流恢复自身状态（读档用）
 
     void bindRandom(std::mt19937& rng) { rng_ = &rng; }
     // 绑定共享随机数生成器（调度器统一注入，保证可固定种子复现）
@@ -53,6 +61,24 @@ protected:
         return state_.route == Route::LeftDoor ? leftClosed : rightClosed;
     }
     // 该玩偶路线上对应的门是否关闭（左门路线看左门，右门看右门）
+
+    // 写入公共字段（类型、路线、房间、是否到门、是否入侵）。
+    // 子类的 saveState 先调用本方法，再写自己的私有字段。
+    void saveCommon(std::ostream& os) const {
+        os << static_cast<int>(state_.type) << ' '
+           << static_cast<int>(state_.route) << ' '
+           << state_.room << ' '
+           << state_.atDoor << ' '
+           << reachedPlayer_ << ' ';
+    }
+    // 读取公共字段，恢复类型/路线/房间/到门/入侵标记。
+    void loadCommon(std::istream& is) {
+        int type = 0, route = 0;
+        is >> type >> route >> state_.room >> state_.atDoor >> reachedPlayer_;
+        state_.type = static_cast<AnimatronicType>(type);
+        state_.id = type;
+        state_.route = static_cast<Route>(route);
+    }
 
     AnimatronicState state_;      // 位置/路线/是否到门，渲染层直接读
     CustomAISettings settings_;   // 本角色配置（速度、休息时长）

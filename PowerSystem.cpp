@@ -1,5 +1,9 @@
 #include "PowerSystem.h"
 // 引入本类的声明
+#include <ostream>
+// 引入 std::ostream（saveState 写入用）
+#include <istream>
+// 引入 std::istream（loadState 读取用）
 
 // 复位为普通模式：满电 100，耗电倍率 1，摄像头耗电取默认常量 0.05。
 void PowerSystem::reset() {
@@ -30,4 +34,15 @@ void PowerSystem::update(float dt,
     // 扣完低于 1e-9 就归零，免得浮点误差出现负值。
     const double remaining = power_ - drain * drainMultiplier_ * dt;
     power_ = remaining > 1e-9 ? remaining : 0.0;
+}
+
+// 存档：写剩余电量、耗电倍率、摄像头每秒耗电。
+void PowerSystem::saveState(std::ostream& os) const {
+    os << power_ << ' ' << drainMultiplier_ << ' ' << cameraDrain_;
+}
+
+// 读档：读回这三个值。
+bool PowerSystem::loadState(std::istream& is) {
+    is >> power_ >> drainMultiplier_ >> cameraDrain_;
+    return static_cast<bool>(is);
 }

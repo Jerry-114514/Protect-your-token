@@ -69,6 +69,20 @@ public:
     bool dashing() const { return phase_ == Phase::Dashing; } // 是否在冲刺（渲染层提示用）
     float unseal() const { return unseal_; }                 // 解封进度 0..1
 
+    // 存档：公共字段 + 阶段/解封进度/冲刺计时/冲刺起点。
+    void saveState(std::ostream& os) const override {
+        saveCommon(os);                                     // 公共字段
+        os << static_cast<int>(phase_) << ' ' << unseal_ << ' '
+           << dashElapsed_ << ' ' << startRoom_ << ' ';     // 私有字段
+    }
+    // 读档：公共字段 + 私有字段。
+    void loadState(std::istream& is) override {
+        loadCommon(is);                                     // 公共字段
+        int phase = 0;                                      // 暂存阶段枚举值
+        is >> phase >> unseal_ >> dashElapsed_ >> startRoom_; // 私有字段
+        phase_ = static_cast<Phase>(phase);                 // 恢复阶段
+    }
+
 private:
     enum class Phase { Sealing, Dashing }; // 两阶段：解封 / 冲刺
 

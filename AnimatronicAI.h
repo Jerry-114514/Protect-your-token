@@ -14,6 +14,8 @@
 // 引入 std::mt19937
 #include <vector>
 // 引入 std::vector
+#include <iosfwd>
+// 引入 std::ostream / std::istream 前置声明（saveState/loadState 用）
 
 class Animatronic;
 // 前置声明玩偶基类
@@ -41,6 +43,10 @@ public:
     // 自定义模式开局：按配置来
     void seed(std::uint32_t value) { rng_.seed(value); }
     // 固定随机种子（测试复现用）
+    void saveState(std::ostream& os) const;
+    // 把配置和每个玩偶的状态写入流（存档）
+    bool loadState(std::istream& is);
+    // 从流恢复配置和每个玩偶的状态（读档）
     void update(float dt, float nightElapsed, int watchedRoom,
                 bool leftDoorClosed = false, bool rightDoorClosed = false);
     // 每逻辑步更新所有玩偶

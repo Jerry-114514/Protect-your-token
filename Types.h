@@ -137,5 +137,7 @@ struct GameSnapshot {
     bool douBaoDashing = false;              // 第二阶段：冲刺中
     float douBaoUnseal = 0.f;                // 第一阶段解封进度 0..1
 
+    bool paused = false;                       // 是否处于暂停（暂停时不推进）
+
     std::vector<AnimatronicState> animatronics; // 本夜上场的所有玩偶状态列表
 };

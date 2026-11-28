@@ -2,6 +2,8 @@
 // 头文件保护：防止重复包含
 #include "CustomMode.h"
 // 引入自定义配置结构
+#include <iosfwd>
+// 引入 std::ostream / std::istream 前置声明（saveState/loadState 用）
 
 // 电力（预留 token）：每种系统额外消耗，归零则停电
 class PowerSystem {
@@ -14,6 +16,8 @@ public:
                 bool cameraOpen);                           // 摄像头是否开启
     float level() const { return static_cast<float>(power_); } // 剩余电量
     bool isOut() const { return power_ <= 0.f; }              // 是否已停电
+    void saveState(std::ostream& os) const; // 把剩余电量/耗电倍率/摄像头耗电写入流
+    bool loadState(std::istream& is);       // 从流恢复这三个值
 
 private:
     double power_ = 100.0;             // 剩余电量（double 避免小步长累积误差）
