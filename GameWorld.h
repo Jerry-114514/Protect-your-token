@@ -40,7 +40,7 @@ public:
     // 从流恢复解锁状态
     bool saveGame(std::ostream& output) const;
     // 存档：把完整游戏进度写入流（含电力/摄像头/AI 状态）
-    bool loadGame(std::istream& input);
+    bool loadGame(std::istream& input, LegacyBalance legacy = LegacyBalance::V100);
     // 读档：从流恢复完整游戏进度
     void pause();
     // 暂停：冻结推进
@@ -57,7 +57,7 @@ public:
     std::vector<GameEvent> drainEvents(); // 取走并清空事件
 
 private:
-    bool readGame(std::istream& input);
+    bool readGame(std::istream& input, LegacyBalance legacy);
     void beginNight();
     // 开局公共复位（时钟/防御/摄像头/事件/状态），电力与 AI 由调用方按模式设置
     void emit(GameEventType type, int animatronicId = -1, int room = -1);

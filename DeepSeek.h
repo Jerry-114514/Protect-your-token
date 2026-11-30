@@ -61,7 +61,10 @@ public:
 
         case Phase::Neutralized:
             neutralizedTimer_ -= ctx.dt;                 // 扣盆后等待递减
-            if (neutralizedTimer_ <= 0.f) startHumming(); // 到点再次哼歌
+            if (neutralizedTimer_ <= 0.f) {
+                neutralizedTimer_ = 0.f;
+                startHumming();
+            } // 到点再次哼歌
             break;
         }
     }
@@ -94,6 +97,10 @@ public:
         loadCommon(is);                                     // 公共字段
         int phase = 0;                                      // 暂存阶段枚举值
         if (!(is >> phase >> humTimer_ >> crawlTimer_ >> neutralizedTimer_ >> ventSteps_)) return;
+        // Older saves can retain the final sub-step remainder after the basin expires.
+        if ((phase == static_cast<int>(Phase::Humming) || phase == static_cast<int>(Phase::Crawling)) &&
+            neutralizedTimer_ < 0.f && neutralizedTimer_ >= -1.f / 32.f)
+            neutralizedTimer_ = 0.f;
         if (phase < static_cast<int>(Phase::Dormant) || phase > static_cast<int>(Phase::Crawling) ||
             !std::isfinite(humTimer_) || humTimer_ < 0.f || humTimer_ > kHummingDuration ||
             !std::isfinite(crawlTimer_) || crawlTimer_ < 0.f ||

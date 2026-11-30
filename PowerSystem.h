@@ -6,6 +6,8 @@
 // 引入 std::ostream / std::istream 前置声明（saveState/loadState 用）
 
 // 电力（预留 token）：每种系统额外消耗，归零则停电
+enum class LegacyBalance { V09, V100 };
+
 class PowerSystem {
 public:
     void reset();                          // 复位为普通模式默认值（100 token）
@@ -20,9 +22,10 @@ public:
     float level() const { return static_cast<float>(power_); } // 剩余电量
     bool isOut() const { return power_ <= 0.f; }              // 是否已停电
     void saveState(std::ostream& os) const; // 把剩余电量/耗电倍率/摄像头耗电写入流
-    bool loadState(std::istream& is);       // 从流恢复这三个值
+    bool loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy);       // 从流恢复这三个值
 
 private:
+    double doorDrain_ = kDoorDrain;
     double power_ = 100.0;             // 剩余电量（double 避免小步长累积误差）
     double drainMultiplier_ = 1.0;     // 总耗电倍率（普通模式为 1）
     double cameraDrain_=kCameraDrain;  // 摄像头每秒耗电（普通模式取默认常量）

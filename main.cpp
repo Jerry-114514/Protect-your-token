@@ -85,9 +85,9 @@ bool saveNight(const GameWorld& world) {
     return false;
 }
 
-bool loadNight(GameWorld& world) {
+bool loadNight(GameWorld& world, LegacyBalance legacy) {
     std::ifstream input(kSavePath);
-    if (!input || !world.loadGame(input)) return false;
+    if (!input || !world.loadGame(input,legacy)) return false;
     world.pause();
     return true;
 }
@@ -114,7 +114,7 @@ void printStatus(const GameWorld& world) {
 }
 
 void playNight(GameWorld& world) {
-    const char* help = "step [1-60] | pause | resume | save | load | status | quit\n"
+    const char* help = "step [1-60] | pause | resume | save | load | load09 | status | quit\n"
                        "left | right | detect-left | detect-right | cam <0-4> | cam-off | basin\n";
     std::cout << help;
     printStatus(world);
@@ -128,8 +128,8 @@ void playNight(GameWorld& world) {
         else if (command == "resume") world.resume();
         else if (command == "save") {
             std::cout << (saveNight(world) ? "Saved token-save.txt.\n" : "Unable to save the night.\n");
-        } else if (command == "load") {
-            std::cout << (loadNight(world) ? "Loaded. Enter resume to continue.\n" : "Unable to load the night.\n");
+        } else if (command == "load" || command == "load09") {
+            std::cout << (loadNight(world,command == "load09" ? LegacyBalance::V09 : LegacyBalance::V100) ? "Loaded. Enter resume to continue.\n" : "Unable to load the night.\n");
         } else if (command == "step") {
             int seconds = 1;
             input >> std::ws;
@@ -170,7 +170,7 @@ void playNight(GameWorld& world) {
 
 int main(int argc, char** argv) {
     const std::string first = argc > 1 ? argv[1] : "";
-    const bool loading = first == "--load";
+    const bool loading = first == "--load" || first == "--load-v09";
     const bool interactive = first == "--play" || loading;
     const int argument = first == "--play" ? 2 : 1;
     const bool custom = argc > argument && std::string(argv[argument]) == "--custom";
@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
         world.loadProgress(progress);                  // 恢复解锁状态
     }
     if (loading) {
-        if (!loadNight(world)) {
+        if (!loadNight(world, first == "--load-v09" ? LegacyBalance::V09 : LegacyBalance::V100)) {
             std::cerr << "Unable to load token-save.txt.\n";
             return 1;
         }

@@ -248,7 +248,7 @@ GameSnapshot GameWorld::snapshot() const {
     s.nightElapsed = nightElapsed_;          // 本夜累计秒数
     s.power = power_.level();                // 剩余电量
     s.totalPower = totalPower_;              // 总电量
-    s.drainRate = state_ == GameState::Playing
+    s.drainRate = !paused_ && state_ == GameState::Playing
         ? static_cast<float>(power_.drainPerSecond(leftDoorClosed_, rightDoorClosed_,
                                                    leftDetectOn_, rightDetectOn_, cameras_.isOpen()))
         : 0.f;                               // 当前每秒耗电（仅游玩态结算）
@@ -303,7 +303,7 @@ bool GameWorld::saveGame(std::ostream& output) const {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17);
-    out << "SAVEGAME_V2\n";
+    out << "SAVEGAME_V3\n";
     out << static_cast<int>(state_) << ' ' << night_ << ' '
         << customMode_ << ' ' << customUnlocked_ << ' '
         << totalPower_ << ' ' << nightElapsed_ << ' '
@@ -322,18 +322,18 @@ bool GameWorld::saveGame(std::ostream& output) const {
     return static_cast<bool>(output.write(data.data(), static_cast<std::streamsize>(data.size())));
 }
 
-bool GameWorld::loadGame(std::istream& in) {
+bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     GameWorld loaded;
-    if (!loaded.readGame(in)) return false;
+    if (!loaded.readGame(in, legacy)) return false;
     loaded.customUnlocked_ = loaded.customUnlocked_ || customUnlocked_;
     *this = std::move(loaded);
     return true;
 }
 
-bool GameWorld::readGame(std::istream& in) {
+bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
     std::string magic;                        // 版本魔数
-    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2")) return false;
-    const bool version2 = magic == "SAVEGAME_V2";
+    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2" && magic != "SAVEGAME_V3")) return false;
+    const bool includesRandomState = magic != "SAVEGAME_V1";
     int state = 0;                            // 顶层状态（先读成 int）
     if (!(in >> state >> night_ >> customMode_ >> customUnlocked_
               >> totalPower_ >> nightElapsed_ >> pendingTime_ >> currentHour_))
@@ -341,7 +341,7 @@ bool GameWorld::readGame(std::istream& in) {
     if (!(in >> leftDoorClosed_ >> rightDoorClosed_ >> leftDetectOn_ >> rightDetectOn_
              >> jumpscareTimer_ >> dsWasHumming_ >> dsWasCrawling_))
         return false;                         // 防御字段读失败
-    if (version2 && !(in >> paused_)) return false;
+    if (includesRandomState && !(in >> paused_)) return false;
     if (state < static_cast<int>(GameState::NightIntro) || state > static_cast<int>(GameState::Victory) ||
         night_ < 1 || night_ > 5 || (customMode_ && (night_ != 5 || !customUnlocked_)) ||
         !std::isfinite(totalPower_) || totalPower_ < 0.f || totalPower_ > 1000000.f ||
@@ -350,9 +350,9 @@ bool GameWorld::readGame(std::istream& in) {
         !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
         !std::isfinite(jumpscareTimer_) || jumpscareTimer_ < 0.f || jumpscareTimer_ > kJumpscareDuration)
         return false;
-    if (!power_.loadState(in)) return false;  // 电力读失败
+    if (!power_.loadState(in, magic == "SAVEGAME_V3", includesRandomState ? legacy : LegacyBalance::V09)) return false;  // 电力读失败
     if (!cameras_.loadState(in)) return false;// 摄像头读失败
-    if (power_.level() > totalPower_ || !ai_.loadState(in, version2)) return false;
+    if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState)) return false;
     in >> std::ws;
     if (in.bad() || !in.eof()) return false;
     state_ = static_cast<GameState>(state);

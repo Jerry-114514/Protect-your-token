@@ -10,6 +10,7 @@
 void PowerSystem::reset() {
     power_ = 100.f;             // 满电
     drainMultiplier_ = 1.0;     // 普通模式耗电倍率为 1
+    doorDrain_ = kDoorDrain;
     cameraDrain_=kCameraDrain;  // 摄像头每秒耗电用默认常量
 }
 
@@ -17,6 +18,7 @@ void PowerSystem::reset() {
 void PowerSystem::reset(const CustomModeSettings& settings) {
     power_ = settings.totalPower;          // 总电量
     drainMultiplier_ = settings.drainMultiplier; // 耗电倍率
+    doorDrain_ = kDoorDrain;
     cameraDrain_=settings.cameraDrain;     // 摄像头每秒耗电
 }
 
@@ -25,8 +27,8 @@ double PowerSystem::drainPerSecond(bool leftDoorClosed, bool rightDoorClosed,
                                  bool leftDetectOn, bool rightDetectOn,
                                  bool cameraOpen) const {
     double drain = 0.0;                    // 每秒基准耗电累加值
-    if (leftDoorClosed)  drain += kDoorDrain;   // 左门关着就加左门耗电
-    if (rightDoorClosed) drain += kDoorDrain;   // 右门关着就加右门耗电
+    if (leftDoorClosed)  drain += doorDrain_;   // 左门关着就加左门耗电
+    if (rightDoorClosed) drain += doorDrain_;   // 右门关着就加右门耗电
     if (leftDetectOn)    drain += kDetectDrain; // 左检测开着就加
     if (rightDetectOn)   drain += kDetectDrain; // 右检测开着就加
     if (cameraOpen)      drain += cameraDrain_; // 摄像头开着就加
@@ -47,12 +49,15 @@ void PowerSystem::update(float dt,
 
 // 存档：写剩余电量、耗电倍率、摄像头每秒耗电。
 void PowerSystem::saveState(std::ostream& os) const {
-    os << power_ << ' ' << drainMultiplier_ << ' ' << cameraDrain_;
+    os << power_ << ' ' << drainMultiplier_ << ' ' << cameraDrain_ << ' ' << doorDrain_;
 }
 
 // 读档：读回这三个值。
-bool PowerSystem::loadState(std::istream& is) {
-    return (is >> power_ >> drainMultiplier_ >> cameraDrain_) &&
+bool PowerSystem::loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy) {
+    doorDrain_ = legacy == LegacyBalance::V09 ? 0.10 : kDoorDrain;
+    if (!(is >> power_ >> drainMultiplier_ >> cameraDrain_)) return false;
+    if (hasDoorRate && !(is >> doorDrain_)) return false;
+    return (doorDrain_ == 0.10 || doorDrain_ == kDoorDrain) &&
         std::isfinite(power_) && power_ >= 0.0 && power_ <= 1000000.0 &&
         std::isfinite(drainMultiplier_) && drainMultiplier_ >= 0.0 && drainMultiplier_ <= 100.0 &&
         std::isfinite(cameraDrain_) && cameraDrain_ >= 0.0 && cameraDrain_ <= 100.0;
