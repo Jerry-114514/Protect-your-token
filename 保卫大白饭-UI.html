@@ -1,0 +1,5056 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060b13">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M7 20h26c0 8-5.8 13-13 13S7 28 7 20Z' fill='%2379e6c4'/%3E%3Cpath d='M11 19c1-5 4.6-8 9-8s8 3 9 8' fill='%23eef9f5'/%3E%3C/svg%3E">
+  <title>保卫大白饭 · 网页版</title>
+  <meta name="description" content="《保卫大白饭》网页游戏：在用户醒来前，用有限的 token 守住这碗白饭。">
+  <style>
+:root {
+  --bg: #050a11;
+  --bg-2: #08111b;
+  --panel: rgba(12, 23, 36, .82);
+  --panel-solid: #0c1724;
+  --panel-soft: rgba(16, 30, 44, .68);
+  --line: rgba(136, 205, 190, .14);
+  --line-strong: rgba(136, 205, 190, .28);
+  --text: #e9f2f4;
+  --muted: #8ba3b3;
+  --faint: #5b7281;
+  --mint: #79e6c4;
+  --mint-bright: #b7fff0;
+  --mint-deep: #1d5b50;
+  --amber: #ffc857;
+  --amber-soft: #ffe6ab;
+  --coral: #ff776f;
+  --violet: #b79bff;
+  --blue: #6ea9ff;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "SFMono-Regular", "Consolas", "Liberation Mono", ui-monospace, monospace;
+  --radius: 15px;
+  --shadow: 0 20px 60px rgba(0, 0, 0, .45);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: .42;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-bottom-color: rgba(255, 255, 255, .24);
+  border-radius: 4px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .045);
+  font: 10px/1 var(--mono);
+  letter-spacing: .02em;
+}
+
+svg { display: block; }
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 55% 45% at 20% -5%, rgba(33, 111, 97, .24), transparent 70%),
+    radial-gradient(ellipse 40% 40% at 95% 15%, rgba(87, 61, 22, .15), transparent 70%),
+    radial-gradient(ellipse 75% 70% at 50% 110%, rgba(14, 41, 48, .4), transparent 70%),
+    linear-gradient(155deg, #07101a 0%, #04090f 55%, #081117 100%);
+}
+
+.ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .3;
+  background-image:
+    linear-gradient(rgba(124, 198, 183, .028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 198, 183, .028) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at 50% 40%, black, transparent 78%);
+}
+
+.eyebrow {
+  color: var(--faint);
+  font: 500 9px/1.2 var(--mono);
+  letter-spacing: .19em;
+  text-transform: uppercase;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: 72px minmax(0, 1fr) 128px;
+  width: 100%;
+  height: 100dvh;
+  min-height: 640px;
+}
+
+/* ---------------- top bar ---------------- */
+
+.topbar {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(9, 18, 29, .92), rgba(6, 12, 20, .72));
+  backdrop-filter: blur(18px);
+}
+
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(121, 230, 196, .32), transparent);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: var(--amber);
+  border: 1px solid rgba(255, 200, 87, .3);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 70%, rgba(255, 200, 87, .16), transparent 70%),
+    rgba(255, 255, 255, .02);
+  box-shadow: inset 0 0 22px rgba(255, 200, 87, .07);
+}
+
+.brand-mark svg { width: 28px; height: 28px; }
+
+.brand-copy { display: flex; flex-direction: column; gap: 2px; }
+
+.brand-copy h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: .11em;
+}
+
+.brand-copy .eyebrow { font-size: 8px; color: #c3a36d; }
+
+.shift-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 260px;
+}
+
+.shift-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--faint);
+  font: 9px/1 var(--mono);
+  letter-spacing: .14em;
+}
+
+.shift-label b { color: var(--mint); font-weight: 500; }
+.shift-divider { width: 1px; height: 9px; background: var(--line-strong); }
+
+.clock-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+}
+
+.clock {
+  font: 500 24px/1 var(--mono);
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-suffix { color: var(--amber); font: 500 11px/1 var(--mono); letter-spacing: .12em; }
+
+.clock-hours {
+  margin-left: 9px;
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+
+.shift-track {
+  width: 176px;
+  height: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .07);
+}
+
+.shift-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, var(--mint), var(--amber));
+  box-shadow: 0 0 10px rgba(121, 230, 196, .5);
+  transition: width .2s linear;
+}
+
+.top-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid rgba(121, 230, 196, .16);
+  border-radius: 999px;
+  color: #b7d7cf;
+  background: rgba(121, 230, 196, .045);
+  font-size: 10px;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+.status-pill i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 9px var(--mint);
+}
+
+.status-pill.is-warn { color: var(--amber-soft); border-color: rgba(255, 200, 87, .28); background: rgba(255, 200, 87, .06); }
+.status-pill.is-warn i { background: var(--amber); box-shadow: 0 0 9px var(--amber); }
+.status-pill.is-danger { color: #ffc6c1; border-color: rgba(255, 119, 111, .32); background: rgba(255, 119, 111, .07); }
+.status-pill.is-danger i { background: var(--coral); box-shadow: 0 0 9px var(--coral); }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .02);
+  transition: .18s ease;
+}
+
+.icon-btn:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255, 255, 255, .05); }
+.icon-btn svg { width: 17px; height: 17px; }
+.icon-btn .icon-sound-off { display: none; }
+.icon-btn.is-muted .icon-sound-off { display: block; }
+.icon-btn.is-muted .icon-sound-on { display: none; }
+
+/* ---------------- layout ---------------- */
+
+.game {
+  display: grid;
+  grid-template-columns: 226px minmax(0, 1fr) 226px;
+  gap: 13px;
+  min-height: 0;
+  padding: 13px 18px;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+}
+
+/* ---------------- shared cards ---------------- */
+
+.door-card,
+.instruction-card,
+.roster-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(145deg, rgba(18, 33, 48, .86), rgba(8, 16, 26, .86));
+  box-shadow: var(--shadow), inset 0 1px rgba(255, 255, 255, .025);
+  overflow: hidden;
+}
+
+.door-card::before,
+.instruction-card::before,
+.roster-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  width: 44px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--mint), transparent);
+  opacity: .55;
+}
+
+.door-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px;
+  min-height: 0;
+  transition: border-color .25s, box-shadow .25s, background .25s;
+}
+
+.door-card.is-closed {
+  border-color: rgba(255, 200, 87, .25);
+  background: linear-gradient(145deg, rgba(38, 34, 24, .72), rgba(10, 16, 24, .9));
+}
+
+.door-card.is-armed {
+  border-color: rgba(121, 230, 196, .32);
+  box-shadow: var(--shadow), inset 0 0 40px rgba(121, 230, 196, .035);
+}
+
+.door-card.is-alert {
+  border-color: rgba(255, 119, 111, .55);
+  animation: card-alert 1.1s ease-in-out infinite;
+}
+
+@keyframes card-alert {
+  0%, 100% { box-shadow: var(--shadow), 0 0 0 0 rgba(255, 119, 111, 0); }
+  50% { box-shadow: var(--shadow), 0 0 30px rgba(255, 119, 111, .16); }
+}
+
+.card-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-code {
+  color: var(--faint);
+  font: 9px/1 var(--mono);
+  letter-spacing: .14em;
+}
+
+.sensor-state {
+  color: var(--faint);
+  font: 8px/1 var(--mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.sensor-state.on { color: var(--mint); }
+.sensor-state.alert { color: var(--coral); }
+
+.door-visual {
+  height: 66px;
+  color: var(--mint);
+  border: 1px solid rgba(121, 230, 196, .09);
+  border-radius: 9px;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(121, 230, 196, .07), transparent 70%),
+    rgba(2, 8, 13, .4);
+  overflow: hidden;
+}
+
+.door-visual svg { width: 100%; height: 100%; }
+
+.mini-shutter {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  opacity: 0;
+  transition: transform .35s cubic-bezier(.2, .8, .2, 1), opacity .25s;
+}
+
+.door-card.is-closed .mini-shutter { transform: scaleY(1); opacity: 1; }
+
+.door-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.door-heading h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.door-heading p {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font: 8px/1 var(--mono);
+  letter-spacing: .17em;
+}
+
+.door-state {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font: 9px/1 var(--mono);
+  letter-spacing: .05em;
+}
+
+.door-card.is-closed .door-state { color: var(--amber-soft); border-color: rgba(255, 200, 87, .22); }
+.door-card.is-armed .door-state { color: var(--mint); border-color: rgba(121, 230, 196, .3); background: rgba(121, 230, 196, .06); }
+
+.arm-meter {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .07);
+}
+
+.arm-meter i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 200, 87, .7), var(--amber));
+  transition: width .1s linear;
+}
+
+.door-card.is-armed .arm-meter i { background: linear-gradient(90deg, var(--mint), var(--mint-bright)); }
+
+.hold-meter {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 7px;
+  margin-top: -3px;
+  color: var(--mint);
+  font: 8px/1 var(--mono);
+  letter-spacing: .06em;
+}
+.hold-meter[hidden] { display: none; }
+.hold-track {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(121, 230, 196, .1);
+}
+.hold-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--mint-bright);
+  box-shadow: 0 0 8px rgba(121, 230, 196, .6);
+  transition: width .1s linear;
+}
+.hold-meter b { min-width: 30px; color: #d7fff4; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+
+.control {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 9px;
+  transition: .18s ease;
+}
+
+.control.primary {
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 200, 87, .3);
+  color: #1a160c;
+  background: linear-gradient(180deg, #ffd986, #e9b64e);
+  box-shadow: 0 8px 24px rgba(255, 200, 87, .09), inset 0 1px rgba(255, 255, 255, .45);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.control.primary:hover { filter: brightness(1.06); }
+.control.primary:active { transform: translateY(1px); }
+.control.primary kbd { color: rgba(20, 17, 8, .58); border-color: rgba(20, 17, 8, .2); background: rgba(255, 255, 255, .25); }
+
+.door-card.is-closed .control.primary {
+  color: #e6f6f2;
+  border-color: rgba(121, 230, 196, .32);
+  background: linear-gradient(180deg, rgba(43, 102, 89, .95), rgba(24, 64, 56, .95));
+  box-shadow: none;
+}
+
+.door-card.is-closed .control.primary kbd { color: #b7ded4; background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .15); }
+
+.control.subtle {
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  color: var(--muted);
+  background: rgba(255, 255, 255, .025);
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+
+.control.subtle:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
+.control.subtle kbd { margin-left: auto; }
+.control-icon { display: grid; place-items: center; color: var(--faint); }
+.control-icon svg { width: 16px; height: 16px; }
+.detect-copy { flex: 1; text-align: left; }
+.detect-state { color: var(--faint); font: 9px/1 var(--mono); letter-spacing: .1em; }
+.control.subtle[aria-pressed="true"] { color: var(--mint); border-color: rgba(121, 230, 196, .26); background: rgba(121, 230, 196, .06); }
+.control.subtle[aria-pressed="true"] .control-icon { color: var(--mint); }
+.control.subtle[aria-pressed="true"] .detect-state { color: var(--mint); }
+
+.door-alert {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-height: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  overflow: hidden;
+  color: #ffd0cc;
+  font-size: 9px;
+  letter-spacing: .06em;
+  opacity: 0;
+  transition: .22s ease;
+}
+
+.door-alert.is-visible {
+  max-height: 32px;
+  padding: 7px 8px;
+  border-color: rgba(255, 119, 111, .25);
+  background: rgba(255, 119, 111, .08);
+  opacity: 1;
+}
+
+.alert-pulse {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 0 0 0 rgba(255, 119, 111, .5);
+  animation: alert-pulse 1.2s infinite;
+}
+
+@keyframes alert-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 119, 111, .4); }
+  70% { box-shadow: 0 0 0 6px rgba(255, 119, 111, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 119, 111, 0); }
+}
+
+/* instruction card */
+
+.instruction-card {
+  flex: 0 0 auto;
+  padding: 13px;
+  background: linear-gradient(150deg, rgba(14, 28, 39, .74), rgba(7, 14, 21, .78));
+}
+
+.instruction-card h3 { margin: 5px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .08em; }
+.instruction-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.instruction-card p b { color: var(--amber-soft); font-weight: 600; }
+.key-list { display: flex; flex-wrap: wrap; gap: 7px 10px; margin-top: 10px; }
+.key-list span { display: flex; align-items: center; gap: 4px; color: var(--faint); font-size: 9px; }
+
+/* roster card */
+
+.roster-card {
+  flex: 0 0 auto;
+  padding: 12px;
+  background: linear-gradient(150deg, rgba(14, 28, 39, .74), rgba(7, 14, 21, .78));
+}
+
+.roster-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.roster-head b { color: var(--mint); font: 9px/1 var(--mono); letter-spacing: .08em; }
+.roster-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+
+.roster-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px;
+  border-radius: 5px;
+  color: var(--faint);
+  font-size: 9px;
+  transition: .2s;
+}
+
+.roster-item.is-active { color: var(--text); background: rgba(255, 255, 255, .03); }
+.roster-item .roster-avatar { width: 18px; height: 18px; flex: 0 0 auto; opacity: .3; }
+.roster-item.is-active .roster-avatar { opacity: 1; }
+.roster-item .roster-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster-item .roster-side { font: 8px/1 var(--mono); letter-spacing: .08em; opacity: .65; }
+.roster-item.is-alert { color: #ffd1cd; background: rgba(255, 119, 111, .08); }
+.roster-note { margin: 8px 0 0; color: var(--faint); font-size: 8.5px; line-height: 1.5; }
+
+/* ---------------- stage ---------------- */
+
+.stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  padding: 0 2px;
+}
+
+.stage-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+}
+
+.live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 8px rgba(121, 230, 196, .8);
+}
+
+.stage-chips { display: flex; gap: 6px; }
+
+.chip {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--faint);
+  background: rgba(255, 255, 255, .02);
+  font: 8px/1 var(--mono);
+  letter-spacing: .06em;
+}
+
+.chip.is-on { color: var(--mint); border-color: rgba(121, 230, 196, .22); }
+.chip.is-warn { color: var(--amber); border-color: rgba(255, 200, 87, .3); background: rgba(255, 200, 87, .05); }
+.chip.is-danger { color: var(--coral); border-color: rgba(255, 119, 111, .32); background: rgba(255, 119, 111, .06); }
+.chip-warm { display: none; }
+.chip-warm.is-visible { display: inline-block; }
+
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #040b11;
+  box-shadow: var(--shadow), inset 0 1px rgba(255, 255, 255, .03);
+}
+
+.viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 70px rgba(0, 0, 0, .5);
+}
+
+.office-scene,
+.camera-view {
+  position: absolute;
+  inset: 0;
+}
+
+.office-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.office-art::selection { background: none; }
+
+.door-panel {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  opacity: 0;
+  transition: transform .4s cubic-bezier(.2, .8, .2, 1), opacity .2s linear;
+}
+
+.office-scene[data-left="closed"] .door-panel[data-panel="left"],
+.office-scene[data-right="closed"] .door-panel[data-panel="right"] {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+.door-lamp { transition: .2s; }
+.door-lamp.is-alert { fill: var(--coral); filter: drop-shadow(0 0 6px rgba(255, 119, 111, .9)); animation: lamp-blink 1s steps(2, end) infinite; }
+@keyframes lamp-blink { 50% { opacity: .35; } }
+
+.door-eyes { opacity: 0; transition: opacity .3s; }
+.door-eyes.is-visible { opacity: .9; animation: eyes-blink 4s infinite; }
+@keyframes eyes-blink {
+  0%, 8%, 10%, 100% { opacity: .9; }
+  9% { opacity: .1; }
+}
+
+.steam { animation: steam-drift 5s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes steam-drift {
+  0%, 100% { transform: translateY(2px); opacity: .65; }
+  50% { transform: translateY(-4px); opacity: .95; }
+}
+
+.office-scene[data-left="closed"] .door-panel[data-panel="left"] { filter: drop-shadow(0 0 12px rgba(255, 200, 87, .15)); }
+
+.office-hud {
+  position: absolute;
+  right: 16px;
+  bottom: 13px;
+  left: 16px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.rice-status,
+.office-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-self: start;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 6px;
+  color: var(--muted);
+  background: rgba(3, 9, 14, .62);
+  backdrop-filter: blur(8px);
+  font-size: 9px;
+  letter-spacing: .06em;
+}
+
+.rice-status b { color: var(--mint); font-weight: 500; }
+.rice-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 7px var(--mint); }
+.office-status { justify-self: end; color: var(--faint); }
+
+.camera-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid rgba(121, 230, 196, .3);
+  border-radius: 9px;
+  color: #d9fff4;
+  background: linear-gradient(180deg, rgba(24, 64, 56, .92), rgba(12, 35, 31, .94));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+  pointer-events: auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  transition: .18s;
+}
+
+.camera-toggle:hover { border-color: var(--mint); background: linear-gradient(180deg, rgba(32, 82, 71, .95), rgba(14, 43, 37, .96)); }
+.camera-toggle.is-active { color: #0b1713; background: linear-gradient(180deg, var(--mint-bright), #66d8b6); border-color: transparent; }
+.camera-toggle.is-active kbd { color: rgba(0, 20, 15, .65); border-color: rgba(0, 20, 15, .2); background: rgba(0, 20, 15, .1); }
+.cam-icon svg { width: 17px; height: 17px; }
+
+.stage-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 20px;
+  padding: 0 2px;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: .04em;
+}
+
+.stage-foot b { color: var(--amber-soft); font-weight: 500; }
+.stage-foot-item { display: flex; align-items: center; gap: 5px; }
+.stage-foot-right { margin-left: auto; color: var(--muted); }
+.legend-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.legend-dot.online { background: var(--mint); box-shadow: 0 0 6px var(--mint); }
+
+/* ---------------- camera feed ---------------- */
+
+.camera-view {
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: #050e0c;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.015);
+  transition: opacity .24s ease, transform .35s ease, visibility .24s;
+}
+
+.camera-view.is-open { opacity: 1; visibility: visible; transform: none; }
+
+.feed {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  color: #a9f5dc;
+  background: #06100d;
+}
+
+.feed-world {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(39, 93, 74, .26), transparent 62%),
+    linear-gradient(180deg, #06110d, #071511 58%, #030a08);
+}
+
+.feed-world::before {
+  content: "";
+  position: absolute;
+  inset: 48% -10% -25%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 83px, rgba(133, 241, 204, .12) 84px 85px),
+    repeating-linear-gradient(0deg, transparent 0 47px, rgba(133, 241, 204, .1) 48px 49px);
+  transform: perspective(320px) rotateX(48deg);
+  transform-origin: top;
+  opacity: .55;
+}
+
+.feed-world::after {
+  content: "";
+  position: absolute;
+  top: 16%;
+  bottom: 30%;
+  left: 7%;
+  right: 7%;
+  border: 1px solid rgba(133, 241, 204, .14);
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(133, 241, 204, .04), transparent);
+}
+
+.feed-prop { position: absolute; inset: 0; opacity: .8; }
+.feed-prop svg { width: 100%; height: 100%; }
+
+.feed-actors {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.actor {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 96px;
+  transform: translateX(-50%);
+  animation: actor-in .35s ease both;
+}
+
+@keyframes actor-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.actor-avatar {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 12px var(--actor-glow));
+}
+
+.actor-avatar svg { width: 100%; height: 100%; }
+.actor-body {
+  width: 38px;
+  height: 28px;
+  margin-top: -7px;
+  border: 1px solid var(--actor-line);
+  border-top: 0;
+  border-radius: 4px 4px 12px 12px;
+  background: linear-gradient(180deg, var(--actor-fill), rgba(4, 13, 12, .5));
+}
+.actor-name {
+  margin-top: 5px;
+  padding: 2px 6px;
+  border: 1px solid rgba(133, 241, 204, .18);
+  border-radius: 3px;
+  color: #d3fff0;
+  background: rgba(2, 10, 8, .68);
+  font: 8px/1.3 var(--mono);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.actor-tag {
+  margin-top: 2px;
+  color: rgba(169, 245, 220, .55);
+  font: 7px/1.2 var(--mono);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.actor.is-frozen .actor-avatar { animation: frozen-pulse 2s ease-in-out infinite; }
+@keyframes frozen-pulse { 50% { filter: drop-shadow(0 0 20px rgba(121, 230, 196, .8)); } }
+.actor.is-frozen::after {
+  content: "被注视 · 冻结";
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 5px;
+  border: 1px solid rgba(121, 230, 196, .3);
+  border-radius: 3px;
+  color: var(--mint);
+  background: rgba(2, 12, 9, .8);
+  font: 7px/1.2 var(--mono);
+  white-space: nowrap;
+}
+
+.feed-scanlines {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 12, 8, .18) 3px 4px);
+  opacity: .7;
+}
+
+.feed-noise {
+  position: absolute;
+  inset: -30%;
+  z-index: 6;
+  pointer-events: none;
+  opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E");
+  animation: noise-shift .32s steps(2) infinite;
+}
+
+@keyframes noise-shift {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2%, 1%); }
+  50% { transform: translate(1%, -2%); }
+  75% { transform: translate(2%, 2%); }
+  100% { transform: translate(-1%, -1%); }
+}
+
+.feed-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent 40%, rgba(0, 4, 3, .72) 100%),
+    linear-gradient(90deg, rgba(0, 10, 7, .55), transparent 18%, transparent 82%, rgba(0, 10, 7, .55));
+}
+
+.feed-frame { position: absolute; inset: 11px; z-index: 9; pointer-events: none; }
+.corner { position: absolute; width: 18px; height: 18px; border-color: rgba(169, 245, 220, .42); border-style: solid; }
+.corner.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.corner.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+.corner.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+.corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+
+.feed-head {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  left: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(169, 245, 220, .7);
+  font: 9px/1 var(--mono);
+  letter-spacing: .09em;
+}
+
+.rec { display: flex; align-items: center; gap: 5px; color: #ff8d84; }
+.rec i { width: 5px; height: 5px; border-radius: 50%; background: #ff6b61; box-shadow: 0 0 7px #ff6b61; animation: rec-blink 1.4s infinite; }
+@keyframes rec-blink { 50% { opacity: .25; } }
+.feed-id { color: #d8fff1; }
+.feed-room { color: rgba(169, 245, 220, .55); }
+.feed-room::before { content: "/"; margin-right: 9px; color: rgba(169, 245, 220, .25); }
+.feed-time { margin-left: auto; }
+
+.feed-foot {
+  position: absolute;
+  right: 24px;
+  bottom: 17px;
+  left: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: rgba(169, 245, 220, .45);
+  font: 8px/1 var(--mono);
+  letter-spacing: .08em;
+}
+
+.feed-foot span:last-child { margin-left: auto; }
+.feed-foot b { color: rgba(169, 245, 220, .8); font-weight: 500; }
+
+.basin-prompt {
+  position: absolute;
+  right: 24px;
+  bottom: 42px;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 200, 87, .36);
+  border-radius: 9px;
+  color: var(--amber-soft);
+  background: rgba(17, 15, 8, .86);
+  box-shadow: 0 15px 40px rgba(0, 0, 0, .45);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: .25s ease;
+}
+
+.basin-prompt.is-visible { opacity: 1; visibility: visible; transform: none; }
+.basin-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: rgba(255, 200, 87, .1); }
+.basin-icon svg { width: 20px; height: 20px; }
+.basin-copy { display: flex; flex-direction: column; gap: 2px; }
+.basin-copy b { color: #ffe7b2; font-size: 10px; letter-spacing: .04em; }
+.basin-copy small { color: rgba(255, 231, 178, .55); font-size: 8px; }
+.basin-prompt button {
+  margin-left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: #1d1708;
+  background: linear-gradient(180deg, #ffdb8d, #eabd58);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.basin-prompt button kbd { color: rgba(20, 15, 4, .6); border-color: rgba(20, 15, 4, .15); background: rgba(255, 255, 255, .25); }
+
+.cam-select {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 5px;
+  flex: 0 0 58px;
+  padding: 7px 9px;
+  border-top: 1px solid rgba(133, 241, 204, .16);
+  background: #06100e;
+}
+
+.cam-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 0 9px;
+  border: 1px solid rgba(133, 241, 204, .1);
+  border-radius: 5px;
+  color: rgba(169, 245, 220, .45);
+  background: rgba(255, 255, 255, .015);
+  text-align: left;
+  transition: .16s ease;
+}
+
+.cam-btn:hover { color: rgba(169, 245, 220, .8); background: rgba(133, 241, 204, .05); }
+.cam-btn.is-active { color: #d6fff2; border-color: rgba(133, 241, 204, .4); background: rgba(133, 241, 204, .09); }
+.cam-btn.is-active::before { content: ""; position: absolute; top: 7px; right: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 6px var(--mint); }
+.cam-btn b { font: 9px/1 var(--mono); letter-spacing: .08em; font-weight: 500; }
+.cam-btn small { font-size: 8px; opacity: .65; }
+
+.cam-close {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  min-width: 58px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 119, 111, .22);
+  border-radius: 5px;
+  color: rgba(255, 177, 171, .78);
+  background: rgba(255, 119, 111, .045);
+  font: 8px/1 var(--mono);
+  letter-spacing: .06em;
+  transition: .16s ease;
+}
+.cam-close:hover { color: #ffd6d2; border-color: rgba(255, 119, 111, .5); background: rgba(255, 119, 111, .1); }
+.cam-close kbd { font-size: 7px; }
+.cam-close:disabled { opacity: .35; pointer-events: none; }
+
+.feed.is-static .feed-prop,
+.feed.is-static .feed-actors { filter: blur(1px) brightness(.5); }
+
+/* ---------------- signal banner ---------------- */
+
+.signal-banner {
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(480px, calc(100% - 36px));
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 200, 87, .34);
+  border-radius: 10px;
+  background: rgba(18, 16, 8, .86);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .4);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px);
+  transition: .25s ease;
+}
+
+.signal-banner.is-visible { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.signal-banner.is-danger { border-color: rgba(255, 119, 111, .48); background: rgba(23, 10, 9, .9); }
+
+.signal-glyph { display: flex; align-items: center; gap: 2px; height: 24px; color: var(--amber); }
+.signal-glyph span { width: 2px; border-radius: 2px; background: currentColor; animation: signal-wave .9s ease-in-out infinite; }
+.signal-glyph span:nth-child(1) { height: 7px; animation-delay: -.2s; }
+.signal-glyph span:nth-child(2) { height: 15px; animation-delay: -.4s; }
+.signal-glyph span:nth-child(3) { height: 22px; animation-delay: -.1s; }
+.signal-glyph span:nth-child(4) { height: 13px; animation-delay: -.5s; }
+.signal-glyph span:nth-child(5) { height: 6px; animation-delay: -.3s; }
+@keyframes signal-wave { 50% { transform: scaleY(.35); } }
+
+.signal-copy { flex: 1; min-width: 0; }
+.signal-copy b { display: block; color: #ffe7b2; font-size: 10px; letter-spacing: .05em; }
+.signal-copy p { margin: 2px 0 0; color: rgba(255, 231, 178, .55); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.signal-timer { color: var(--amber); font: 500 16px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.signal-banner.is-danger .signal-copy b, .signal-banner.is-danger .signal-timer { color: #ffb3ad; }
+.signal-banner.is-danger .signal-copy p { color: rgba(255, 179, 173, .55); }
+.signal-banner.is-danger .signal-glyph { color: var(--coral); }
+
+.toast {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  z-index: 9;
+  max-width: calc(100% - 40px);
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 999px;
+  color: #dcebea;
+  background: rgba(3, 10, 14, .82);
+  backdrop-filter: blur(10px);
+  font-size: 9px;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 5px);
+  transition: .25s ease;
+}
+
+.toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------------- console ---------------- */
+
+.console {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.05fr) minmax(360px, 1.45fr) minmax(180px, .6fr);
+  gap: 20px;
+  padding: 13px 22px 14px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(8, 17, 27, .72), rgba(4, 10, 16, .92));
+  backdrop-filter: blur(14px);
+}
+
+.token-block {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.token-heading { display: flex; align-items: center; justify-content: space-between; }
+.token-label { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 9px/1 var(--mono); letter-spacing: .13em; }
+.token-label i { width: 5px; height: 5px; background: var(--amber); border-radius: 1px; box-shadow: 0 0 8px rgba(255, 200, 87, .7); }
+.token-value { color: var(--amber-soft); font: 600 18px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.token-value small { margin-left: 2px; color: var(--faint); font-size: 9px; font-weight: 400; }
+
+.token-track {
+  position: relative;
+  height: 10px;
+  border: 1px solid rgba(255, 200, 87, .15);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .035);
+  overflow: hidden;
+}
+
+.token-track > i {
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  width: calc(100% - 2px);
+  border-radius: 1px;
+  background: linear-gradient(90deg, #d89f35, var(--amber) 65%, #ffe3a1);
+  box-shadow: 0 0 15px rgba(255, 200, 87, .25);
+  transition: width .15s linear, background .3s;
+}
+
+.token-ticks {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(4, 10, 16, .42) calc(10% - 1px) 10%);
+  pointer-events: none;
+}
+
+.token-track.is-low > i { background: linear-gradient(90deg, #c94943, var(--coral), #ffb0a9); box-shadow: 0 0 18px rgba(255, 119, 111, .32); }
+.token-track.is-mid > i { background: linear-gradient(90deg, #bb7d2f, #f2ae45, #ffd88e); }
+.token-block.is-low .token-value { color: #ffb0a9; }
+.token-block.is-low .token-label i { background: var(--coral); box-shadow: 0 0 8px rgba(255, 119, 111, .7); }
+
+.token-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--faint); font-size: 8.5px; letter-spacing: .03em; }
+.token-meta span:last-child { color: var(--muted); }
+
+.log-block { display: flex; flex-direction: column; min-width: 0; justify-content: center; }
+.log-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.log-live { display: flex; align-items: center; gap: 5px; color: var(--faint); font: 8px/1 var(--mono); letter-spacing: .1em; }
+.log-live i { width: 4px; height: 4px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 6px var(--mint); }
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 68px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  mask-image: linear-gradient(180deg, black 76%, transparent);
+}
+
+.log-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.55;
+  white-space: nowrap;
+  overflow: hidden;
+  animation: log-in .25s ease both;
+}
+@keyframes log-in { from { opacity: 0; transform: translateY(-3px); } }
+.log-item time { flex: 0 0 auto; color: var(--faint); font: 8px/1 var(--mono); letter-spacing: .02em; }
+.log-item i { flex: 0 0 auto; width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.log-item.is-warn { color: #f3d49b; }
+.log-item.is-warn i { background: var(--amber); }
+.log-item.is-danger { color: #ffb5af; }
+.log-item.is-danger i { background: var(--coral); }
+.log-item.is-good { color: #b1ecdd; }
+.log-item.is-good i { background: var(--mint); }
+
+.meter-block { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.meter { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; color: var(--faint); font: 8px/1 var(--mono); letter-spacing: .1em; }
+.meter b { color: var(--muted); font-weight: 400; letter-spacing: .02em; }
+.meter-bar { grid-column: 1 / -1; height: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.meter-bar i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--mint), var(--amber)); transition: width .3s; }
+.defense-dots { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.defense-dots i { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .08); }
+.defense-dots i.is-on { background: var(--mint); box-shadow: 0 0 7px rgba(121, 230, 196, .5); }
+.defense-dots i.is-door { background: var(--amber); box-shadow: 0 0 7px rgba(255, 200, 87, .4); }
+
+/* ---------------- overlays ---------------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 10, .72);
+  backdrop-filter: blur(12px);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .35s ease, visibility .35s;
+}
+
+.overlay.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.start-overlay {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(31, 88, 76, .18), transparent 60%),
+    rgba(2, 6, 10, .78);
+}
+
+.start-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(280px, .9fr);
+  gap: 0;
+  width: min(1080px, 100%);
+  max-height: calc(100dvh - 48px);
+  border: 1px solid rgba(136, 205, 190, .2);
+  border-radius: 20px;
+  overflow: auto;
+  background: linear-gradient(150deg, rgba(13, 26, 39, .96), rgba(5, 11, 18, .97));
+  box-shadow: 0 50px 140px rgba(0, 0, 0, .72), inset 0 1px rgba(255, 255, 255, .04);
+}
+
+.start-main { padding: 38px 38px 28px; }
+
+.start-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c9a970;
+  font: 9px/1 var(--mono);
+  letter-spacing: .16em;
+}
+
+.start-main h1 {
+  max-width: 620px;
+  margin: 18px 0 12px;
+  font-size: clamp(32px, 4.2vw, 52px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.02em;
+}
+
+.start-main h1 span { color: var(--amber); text-shadow: 0 0 32px rgba(255, 200, 87, .18); }
+.start-lead { max-width: 560px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+
+.start-roster {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 20px 0 24px;
+}
+
+.start-ai {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 7px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .018);
+  font-size: 8.5px;
+  white-space: nowrap;
+  transition: opacity .3s ease, filter .3s ease, border-color .3s ease;
+}
+
+.start-ai.is-off { opacity: .28; filter: grayscale(1); }
+.start-ai.is-off svg { opacity: .55; }
+
+.start-ai svg { width: 22px; height: 22px; flex: 0 0 auto; }
+.start-ai small { display: block; color: var(--faint); font: 7px/1.3 var(--mono); letter-spacing: .02em; }
+
+.start-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.start-section-note { color: var(--faint); font-size: 8.5px; }
+
+.night-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+
+.night-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px 8px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 7px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .02);
+  text-align: left;
+  transition: .16s;
+}
+
+.night-option:hover { border-color: rgba(121, 230, 196, .3); background: rgba(121, 230, 196, .04); }
+.night-option.is-selected { border-color: rgba(121, 230, 196, .5); color: var(--text); background: rgba(121, 230, 196, .08); box-shadow: inset 0 0 20px rgba(121, 230, 196, .035); }
+.night-no { color: var(--faint); font: 9px/1 var(--mono); letter-spacing: .1em; }
+.night-option.is-selected .night-no { color: var(--mint); }
+.night-name { font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.night-option small { color: var(--faint); font-size: 8px; }
+
+.start-cta { display: flex; align-items: center; gap: 14px; margin-top: 20px; }
+
+.start-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 226, 163, .6);
+  border-radius: 9px;
+  color: #1d1708;
+  background: linear-gradient(180deg, #ffe1a0, #eabb56);
+  box-shadow: 0 12px 30px rgba(255, 200, 87, .12), inset 0 1px rgba(255, 255, 255, .5);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  transition: .18s;
+}
+
+.start-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.start-btn:active { transform: translateY(0); }
+.start-btn svg { width: 16px; height: 16px; }
+.start-tip { color: var(--faint); font-size: 9px; }
+
+.start-keys { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.start-keys span { display: flex; align-items: center; gap: 4px; color: var(--faint); font-size: 8.5px; }
+
+.brief-card {
+  display: flex;
+  flex-direction: column;
+  padding: 32px 26px 24px;
+  border-left: 1px solid rgba(136, 205, 190, .12);
+  background:
+    linear-gradient(180deg, rgba(255, 200, 87, .035), transparent 45%),
+    rgba(4, 10, 16, .45);
+}
+
+.brief-head { display: flex; align-items: center; justify-content: space-between; }
+.brief-badge { padding: 3px 6px; border: 1px solid rgba(255, 200, 87, .3); border-radius: 3px; color: var(--amber); font: 8px/1 var(--mono); letter-spacing: .08em; }
+.brief-card h2 { margin: 16px 0 7px; font-size: 17px; letter-spacing: .04em; }
+.brief-card > p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.brief-list { display: grid; gap: 13px; margin: 22px 0 0; padding: 0; list-style: none; }
+.brief-list li { display: flex; gap: 9px; }
+.brief-index { flex: 0 0 auto; color: var(--amber); font: 10px/1.5 var(--mono); opacity: .7; }
+.brief-list b { display: block; color: #dce9ea; font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+.brief-list small { display: block; margin-top: 3px; color: var(--faint); font-size: 8.5px; line-height: 1.65; }
+.brief-footer { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 24px; color: var(--faint); font-size: 8.5px; }
+
+/* Mode selection and custom setup */
+.mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:20px 0 16px; }
+.mode-tab { display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid rgba(255,255,255,.09); border-radius:10px; color:var(--muted); background:rgba(255,255,255,.025); text-align:left; transition:.18s; }
+.mode-tab:hover:not(:disabled), .mode-tab.is-selected { border-color:rgba(121,230,196,.42); color:var(--text); background:rgba(121,230,196,.07); }
+.mode-tab.is-selected { box-shadow:inset 0 0 24px rgba(121,230,196,.035); }
+.mode-tab-icon { display:grid; place-items:center; width:32px; height:32px; flex:0 0 auto; border:1px solid var(--line); border-radius:9px; color:var(--mint); font:12px var(--mono); }
+.mode-tab b { display:block; font-size:11px; }
+.mode-tab small { display:block; margin-top:3px; color:var(--faint); font-size:8px; }
+.mode-panel[hidden] { display:none; }
+.custom-lock { margin:0 0 12px; padding:10px 12px; border:1px solid rgba(255,200,87,.2); border-radius:8px; color:var(--amber-soft); background:rgba(255,200,87,.04); font-size:9px; }
+.custom-lock input { width:130px; margin-left:8px; padding:6px 8px; border:1px solid var(--line-strong); border-radius:5px; outline:none; color:var(--text); background:#07111b; font:11px var(--mono); }
+.custom-panel { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; padding:14px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.018); }
+.custom-panel[aria-disabled="true"] { opacity:.42; pointer-events:none; }
+.custom-setting { min-width:0; }
+.custom-setting > label, .custom-setting > .setting-label { display:flex; justify-content:space-between; gap:6px; margin-bottom:5px; color:#dce9ea; font-size:9px; }
+.custom-setting small { display:block; margin-top:3px; color:var(--faint); font-size:7.5px; }
+.custom-setting input[type="number"] { width:100%; padding:7px 8px; border:1px solid rgba(255,255,255,.1); border-radius:6px; outline:none; color:var(--text); background:#07111b; font:10px var(--mono); }
+.custom-ai-grid { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+.custom-ai { display:flex; align-items:center; gap:5px; min-width:0; padding:7px; border:1px solid rgba(255,255,255,.08); border-radius:7px; color:var(--muted); background:rgba(255,255,255,.02); font-size:8px; }
+.custom-ai input { accent-color:var(--mint); }
+.custom-ai b { overflow:hidden; text-overflow:ellipsis; }
+.custom-ai-grid .custom-setting { grid-column:span 1; }
+.custom-settings-foot { grid-column:1/-1; color:var(--faint); font-size:8px; }
+.mode-panel-custom .start-cta { margin-top:12px; }
+.unlock-status { margin-left:auto; color:var(--faint); font-size:8px; }
+.start-shell { transition: width .2s ease; }
+.start-shell.is-custom { width:min(1160px,100%); }
+@media(max-width:560px) { .mode-tabs{grid-template-columns:1fr 1fr}.custom-panel{grid-template-columns:1fr}.custom-ai-grid{grid-template-columns:repeat(2,1fr)}.custom-ai-grid .custom-setting{grid-column:span 1}.custom-settings-foot{grid-column:1}.mode-tab{padding:9px}.unlock-status{display:none} }
+
+/* end overlay */
+
+.end-overlay { background: rgba(2, 6, 10, .84); }
+.end-shell {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 48px);
+  padding: 34px 36px 28px;
+  border: 1px solid rgba(136, 205, 190, .22);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 200, 87, .06), transparent 60%),
+    linear-gradient(150deg, rgba(13, 26, 39, .97), rgba(5, 11, 18, .98));
+  box-shadow: 0 50px 140px rgba(0, 0, 0, .75);
+  text-align: center;
+  overflow: auto;
+}
+
+.end-overlay.is-loss .end-shell { border-color: rgba(255, 119, 111, .26); background: radial-gradient(ellipse at 50% 0%, rgba(255, 119, 111, .06), transparent 60%), linear-gradient(150deg, rgba(24, 16, 22, .97), rgba(7, 9, 14, .98)); }
+.end-mark { display: grid; place-items: center; width: 74px; height: 74px; margin: 0 auto 14px; border: 1px solid rgba(255, 200, 87, .26); border-radius: 50%; color: var(--amber); background: rgba(255, 200, 87, .06); }
+.end-mark svg { width: 48px; height: 48px; }
+.end-overlay.is-loss .end-mark { color: var(--coral); border-color: rgba(255, 119, 111, .28); background: rgba(255, 119, 111, .06); }
+.end-kicker { color: var(--mint); font: 9px/1 var(--mono); letter-spacing: .2em; }
+.end-overlay.is-loss .end-kicker { color: var(--coral); }
+.end-shell h1 { margin: 12px 0 8px; font-size: 28px; letter-spacing: -.01em; }
+.end-copy { margin: 0 auto; max-width: 380px; color: var(--muted); font-size: 11px; line-height: 1.8; }
+.end-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 24px 0; border: 1px solid rgba(255, 255, 255, .07); border-radius: 9px; overflow: hidden; background: rgba(255, 255, 255, .06); }
+.end-stats div { padding: 12px 8px; background: rgba(5, 12, 18, .82); }
+.end-stats span { display: block; color: var(--faint); font-size: 8px; letter-spacing: .08em; }
+.end-stats b { display: block; margin-top: 4px; color: var(--amber-soft); font: 500 14px/1.2 var(--mono); }
+.end-actions { display: flex; justify-content: center; gap: 10px; }
+.ghost-btn { min-height: 46px; padding: 0 18px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: rgba(255, 255, 255, .02); font-size: 11px; letter-spacing: .06em; transition: .18s; }
+.ghost-btn:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255, 255, 255, .05); }
+.end-note { margin: 16px 0 0; color: var(--faint); font-size: 8.5px; }
+
+/* ---------------- jumpscare raid ---------------- */
+
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: radial-gradient(ellipse at center, rgba(17, 33, 26, .96), rgba(2, 5, 8, .99)), #020508;
+  overflow: hidden;
+}
+
+.fx-layer.is-active { opacity: 1; visibility: visible; }
+
+.fx-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: var(--amber);
+  opacity: 0;
+}
+
+.fx-layer.is-active .fx-flash { animation: fx-flash 2.8s ease-out both; }
+
+@keyframes fx-flash {
+  0% { opacity: .5; }
+  12% { opacity: 0; }
+  42% { opacity: .14; }
+  48% { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.raid-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 4vh 4vw;
+}
+
+.raid-room {
+  position: relative;
+  width: min(1100px, 94vw);
+  height: min(660px, 82vh);
+  overflow: hidden;
+  border: 1px solid rgba(255, 200, 87, .18);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 50% 58%, rgba(255, 200, 87, .14), transparent 42%),
+    linear-gradient(180deg, #071019 0 63%, #0b141b 63% 100%);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, .7), inset 0 0 90px rgba(0, 0, 0, .55);
+}
+
+.raid-room::before {
+  content: "";
+  position: absolute;
+  inset: 63% 0 auto;
+  height: 1px;
+  background: rgba(136, 205, 190, .16);
+}
+
+.raid-room::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 79px, rgba(136, 205, 190, .04) 79px 80px),
+    repeating-linear-gradient(0deg, transparent 0 53px, rgba(136, 205, 190, .03) 53px 54px);
+  pointer-events: none;
+}
+
+.raid-door,
+.raid-vent {
+  position: absolute;
+  border: 1px solid rgba(136, 205, 190, .18);
+  background: rgba(2, 8, 12, .6);
+}
+
+.raid-door {
+  top: 18%;
+  bottom: 24%;
+  width: 13%;
+}
+
+.raid-door.left { left: -2%; border-left: 0; border-radius: 0 10px 10px 0; }
+.raid-door.right { right: -2%; border-right: 0; border-radius: 10px 0 0 10px; }
+
+.raid-door::before {
+  content: "INTERCEPT";
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  color: rgba(136, 205, 190, .35);
+  font: 8px/1 var(--mono);
+  letter-spacing: .14em;
+  writing-mode: vertical-rl;
+}
+
+.raid-vent {
+  top: 5%;
+  left: 50%;
+  width: 150px;
+  height: 40px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 10px, rgba(136, 205, 190, .16) 10px 12px),
+    rgba(2, 8, 12, .7);
+}
+
+.raid-vent::after {
+  content: "PIPE";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 4px;
+  color: rgba(183, 155, 255, .55);
+  background: #08111b;
+  font: 7px/1 var(--mono);
+  letter-spacing: .2em;
+}
+
+.raid-desk {
+  position: absolute;
+  right: 16%;
+  bottom: 9%;
+  left: 16%;
+  height: 19%;
+  border-top: 2px solid rgba(255, 200, 87, .2);
+  background: linear-gradient(180deg, rgba(255, 200, 87, .06), rgba(2, 8, 12, .9));
+  box-shadow: 0 -18px 70px rgba(255, 200, 87, .08);
+}
+
+.raid-desk::after {
+  content: "大白饭 · TOKEN RESERVE";
+  position: absolute;
+  right: 0;
+  bottom: 8%;
+  left: 0;
+  color: rgba(255, 214, 132, .42);
+  font: 8px/1 var(--mono);
+  letter-spacing: .16em;
+  text-align: center;
+}
+
+.raid-bowl {
+  position: absolute;
+  z-index: 4;
+  bottom: 62%;
+  left: 50%;
+  width: clamp(110px, 11vw, 155px);
+  height: clamp(66px, 7.2vw, 98px);
+  transform: translateX(-50%);
+  border: 2px solid rgba(255, 255, 255, .55);
+  border-top: 0;
+  border-radius: 8px 8px 50% 50%;
+  background: linear-gradient(180deg, #f3ead7, #cdbfa6);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .5), 0 0 50px rgba(255, 200, 87, .2);
+}
+
+.raid-bowl::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 4%;
+  left: 4%;
+  height: 8px;
+  border: 1px solid rgba(255, 255, 255, .65);
+  border-radius: 50%;
+  background: rgba(255, 248, 226, .4);
+}
+
+.raid-rice {
+  position: absolute;
+  right: 10%;
+  bottom: 84%;
+  left: 10%;
+  height: 58%;
+  border-radius: 50% 50% 38% 38%;
+  background:
+    radial-gradient(circle at 28% 38%, #fffdf3 0 3px, transparent 4px),
+    radial-gradient(circle at 68% 46%, #fffdf3 0 3px, transparent 4px),
+    radial-gradient(circle at 47% 22%, #fffdf3 0 3px, transparent 4px),
+    linear-gradient(180deg, #fffdf3, #e8dfca);
+  box-shadow: 0 0 30px rgba(255, 240, 200, .25);
+}
+
+.fx-layer.is-active .raid-rice { animation: rice-eaten .35s 1.55s both; }
+
+@keyframes rice-eaten {
+  to { transform: translateY(22%) scale(.5); opacity: 0; }
+}
+
+.raid-grains {
+  position: absolute;
+  right: -30%;
+  bottom: 20%;
+  left: -30%;
+  height: 120%;
+  pointer-events: none;
+}
+
+.raid-grains i {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 7px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff8df;
+  opacity: 0;
+  animation-delay: var(--gd, 1.5s);
+}
+
+.fx-layer.is-active .raid-grains i { animation: grain-fly .9s ease-out both; }
+
+.raid-grains i:nth-child(2) { --gx: -90px; --gy: -120px; --gd: 1.55s; }
+.raid-grains i:nth-child(3) { --gx: 70px; --gy: -150px; --gd: 1.5s; }
+.raid-grains i:nth-child(4) { --gx: -140px; --gy: -70px; --gd: 1.6s; }
+.raid-grains i:nth-child(5) { --gx: 130px; --gy: -90px; --gd: 1.52s; }
+.raid-grains i:nth-child(6) { --gx: 30px; --gy: -180px; --gd: 1.58s; }
+
+@keyframes grain-fly {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--gx), var(--gy)) rotate(220deg); }
+}
+
+.raid-ai {
+  position: absolute;
+  bottom: 25%;
+  left: 50%;
+  z-index: 5;
+  width: clamp(110px, 15vw, 190px);
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .6));
+}
+
+.raid-ai .fx-face {
+  width: 100%;
+  animation: none;
+  filter: none;
+}
+
+.fx-face svg { display: block; width: 100%; height: auto; }
+
+.fx-layer.is-active[data-route="left"] .raid-ai {
+  --from-x: -42vw;
+  --from-y: 6vh;
+  --from-rot: -14deg;
+  animation: raid-in 1.45s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.fx-layer.is-active[data-route="right"] .raid-ai {
+  --from-x: 42vw;
+  --from-y: 6vh;
+  --from-rot: 14deg;
+  animation: raid-in 1.45s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.fx-layer.is-active[data-route="vent"] .raid-ai {
+  --from-x: 0vw;
+  --from-y: -40vh;
+  --from-rot: 8deg;
+  animation: raid-in 1.5s cubic-bezier(.25, .9, .2, 1) both;
+}
+
+@keyframes raid-in {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--from-x)), var(--from-y)) scale(.5) rotate(var(--from-rot)); }
+  16% { opacity: 1; }
+  72% { transform: translate(-50%, -24%) scale(1.08) rotate(0); }
+  84% { transform: translate(-50%, -4%) scale(1); }
+  100% { transform: translate(-50%, 16%) scale(.92); }
+}
+
+.raid-subagent {
+  position: absolute;
+  bottom: 22%;
+  left: 8%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: rgba(121, 230, 196, .75);
+  font: 8px/1 var(--mono);
+  letter-spacing: .12em;
+}
+
+.fx-layer.is-active .raid-subagent { animation: subagent-try 1.9s .15s both; }
+
+.raid-subagent span {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(121, 230, 196, .55);
+  border-radius: 50% 50% 42% 42%;
+  background: rgba(121, 230, 196, .08);
+}
+
+.raid-subagent span::before,
+.raid-subagent span::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+
+.raid-subagent span::before { left: 8px; }
+.raid-subagent span::after { right: 8px; }
+
+.raid-subagent::before {
+  content: "";
+  position: absolute;
+  bottom: 15px;
+  left: 30px;
+  width: 18vw;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, rgba(121, 230, 196, .55) 0 4px, transparent 4px 9px);
+  transform: rotate(-7deg);
+  transform-origin: left center;
+  opacity: 0;
+  animation: none;
+}
+
+.fx-layer.is-active .raid-subagent::before { animation: intercept-beam 1.9s .15s both; }
+
+@keyframes intercept-beam {
+  0%, 20% { opacity: 0; transform: rotate(-7deg) scaleX(.2); }
+  40%, 66% { opacity: .55; transform: rotate(-7deg) scaleX(1); }
+  78%, 100% { opacity: 0; transform: rotate(-14deg) scaleX(.4); }
+}
+
+@keyframes subagent-try {
+  0% { transform: translateX(0) rotate(0); }
+  38% { transform: translateX(17vw) translateY(-7vh) rotate(-8deg); }
+  52% { transform: translateX(19vw) translateY(-9vh) rotate(6deg); }
+  68% { transform: translateX(9vw) translateY(-1vh) rotate(-10deg); opacity: 1; }
+  100% { transform: translateX(0) translateY(0) rotate(-18deg); opacity: .65; }
+}
+
+.raid-stamp {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  z-index: 8;
+  padding: 8px 15px;
+  border: 2px solid rgba(255, 119, 111, .75);
+  border-radius: 4px;
+  color: #ffd1cd;
+  background: rgba(42, 9, 11, .55);
+  font: 800 clamp(20px, 3vw, 38px)/1 var(--font);
+  letter-spacing: .12em;
+  transform: translateX(-50%) rotate(-6deg) scale(.6);
+  opacity: 0;
+}
+
+.fx-layer.is-active .raid-stamp { animation: stamp-in .28s 1.35s cubic-bezier(.2, 1.5, .4, 1) both; }
+
+@keyframes stamp-in {
+  to { opacity: 1; transform: translateX(-50%) rotate(-6deg) scale(1); }
+}
+
+.fx-caption {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  left: 24px;
+  z-index: 8;
+  color: rgba(255, 230, 171, .75);
+  font: 9px/1.5 var(--mono);
+  letter-spacing: .08em;
+  text-align: center;
+}
+
+.fx-word {
+  position: absolute;
+  bottom: 5%;
+  left: 50%;
+  z-index: 9;
+  color: var(--amber-soft);
+  font-size: clamp(30px, 5.2vw, 62px);
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, .25);
+  transform: translateX(-50%);
+}
+
+.fx-layer.is-active .fx-word { animation: fx-word .6s .9s both; }
+
+@keyframes fx-word { from { transform: translate(-50%, 12px) scale(.9); opacity: 0; } }
+
+/* ---------------- morning failure scene ---------------- */
+
+.loss-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: radial-gradient(ellipse at 50% 15%, rgba(255, 184, 105, .14), transparent 55%), #020508;
+  backdrop-filter: blur(10px);
+  scrollbar-width: none;
+}
+
+.loss-overlay::-webkit-scrollbar { display: none; }
+
+.loss-overlay.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.loss-stage {
+  position: relative;
+  width: min(980px, 94vw);
+}
+
+.morning-scene {
+  position: relative;
+  min-height: min(530px, 56vh);
+  overflow: hidden;
+  border: 1px solid rgba(255, 200, 87, .22);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 18% 8%, rgba(255, 191, 112, .24), transparent 35%),
+    linear-gradient(180deg, #1b2230 0 64%, #141922 64% 100%);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, .72);
+}
+
+.morning-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, .08) 3px 4px);
+  opacity: .35;
+  pointer-events: none;
+}
+
+.morning-window {
+  position: absolute;
+  top: 9%;
+  left: 7%;
+  width: 22%;
+  height: 31%;
+  padding: 12px;
+  border: 7px solid #0a111b;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffd8a2, #f49b74 60%, #806d7e);
+  box-shadow: 0 0 80px rgba(255, 190, 120, .3);
+}
+
+.morning-window::before,
+.morning-window::after {
+  content: "";
+  position: absolute;
+  background: #0a111b;
+}
+
+.morning-window::before { top: 0; bottom: 0; left: 50%; width: 5px; }
+.morning-window::after { top: 50%; right: 0; left: 0; height: 5px; }
+
+.morning-window b {
+  position: relative;
+  z-index: 1;
+  display: block;
+  color: #3d2a24;
+  font: 700 clamp(18px, 2.5vw, 30px)/1 var(--mono);
+  letter-spacing: .04em;
+}
+
+.morning-window small {
+  position: relative;
+  z-index: 1;
+  color: rgba(61, 42, 36, .7);
+  font: 8px/1 var(--mono);
+  letter-spacing: .15em;
+}
+
+.morning-sun {
+  position: absolute;
+  top: 18%;
+  right: 16%;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff0bd;
+  box-shadow: 0 0 30px #ffd296;
+}
+
+.wall-line {
+  position: absolute;
+  right: 0;
+  bottom: 36%;
+  left: 0;
+  height: 2px;
+  background: rgba(255, 211, 165, .12);
+}
+
+.bed {
+  position: absolute;
+  bottom: 10%;
+  left: 6%;
+  width: 48%;
+  height: 44%;
+}
+
+.bed-head {
+  position: absolute;
+  top: 4%;
+  bottom: 0;
+  left: 0;
+  width: 12%;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 8px 0 0 8px;
+  background: #1b2637;
+}
+
+.bed-frame {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 10%;
+  height: 22%;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #324157, #151d2a);
+  box-shadow: 0 16px 24px rgba(0, 0, 0, .4);
+}
+
+.pillow {
+  position: absolute;
+  bottom: 42%;
+  left: 14%;
+  width: 30%;
+  height: 23%;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #d9d4c7, #a9a69c);
+  transform: rotate(-5deg);
+}
+
+.sleeper {
+  position: absolute;
+  bottom: 24%;
+  left: 34%;
+  z-index: 2;
+  width: 37%;
+  transform-origin: 50% 100%;
+}
+
+.loss-overlay.is-playing .sleeper { animation: sit-up 1.1s .15s cubic-bezier(.2, .9, .2, 1.1) both; }
+
+@keyframes sit-up {
+  from { transform: translateY(28%) rotate(4deg) scaleY(.72); opacity: .35; }
+  to { transform: translateY(0) rotate(-2deg); opacity: 1; }
+}
+
+.sleeper-head {
+  position: relative;
+  width: 54%;
+  aspect-ratio: .92;
+  margin: 0 auto;
+  padding-top: 4%;
+  border-radius: 48% 48% 44% 44%;
+  color: #6c3c39;
+  background: linear-gradient(180deg, #e8b28f, #d89a78);
+  box-shadow: 0 8px 12px rgba(0, 0, 0, .25);
+}
+
+.sleeper-head::before {
+  content: "";
+  position: absolute;
+  top: -7%;
+  right: 5%;
+  left: 5%;
+  height: 38%;
+  border-radius: 50% 50% 22% 22%;
+  background: #352735;
+  transform: rotate(-3deg);
+}
+
+.sleeper-head svg { position: relative; z-index: 1; display: block; width: 100%; }
+.sleeper-body {
+  width: 92%;
+  height: 84px;
+  margin: -5px auto 0;
+  border-radius: 44% 44% 12px 12px;
+  background: linear-gradient(180deg, #754f70, #3b2c45);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .3);
+}
+
+.blanket {
+  position: absolute;
+  right: 0;
+  bottom: 20%;
+  left: 14%;
+  height: 35%;
+  border-radius: 18px 8px 4px 4px;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .04) 0 8px, transparent 8px 18px),
+    linear-gradient(180deg, #3f6570, #263c4b);
+  transform: rotate(-3deg);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, .2);
+}
+
+.nightstand {
+  position: absolute;
+  right: 15%;
+  bottom: 20%;
+  width: 24%;
+  text-align: center;
+}
+
+.nightstand::before {
+  content: "";
+  position: absolute;
+  top: 52%;
+  right: 4%;
+  left: 4%;
+  height: 12%;
+  border-radius: 3px;
+  background: #2c3748;
+}
+
+.empty-bowl {
+  position: relative;
+  width: 40%;
+  height: 58px;
+  margin: 0 auto;
+  border: 2px solid rgba(255, 255, 255, .5);
+  border-top: 0;
+  border-radius: 6px 6px 50% 50%;
+  background: linear-gradient(180deg, #d8cdb8, #a99d89);
+  transform: rotate(-4deg);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .3);
+}
+
+.empty-bowl span {
+  position: absolute;
+  top: -8px;
+  right: 8%;
+  left: 8%;
+  height: 12px;
+  border-radius: 50%;
+  background: #0b1119;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, .7);
+}
+
+.empty-bowl i {
+  position: absolute;
+  top: -4px;
+  left: 16%;
+  width: 7px;
+  height: 4px;
+  border-radius: 50%;
+  background: #f6eed8;
+  transform: rotate(24deg);
+}
+
+.token-zero {
+  margin-top: 10px;
+  color: var(--faint);
+  font: 8px/1 var(--mono);
+  letter-spacing: .12em;
+}
+
+.token-zero b { color: var(--coral); font-size: 13px; }
+
+.sad-bot {
+  position: absolute;
+  right: 8%;
+  bottom: 10%;
+  width: 13%;
+  color: rgba(121, 230, 196, .8);
+  text-align: center;
+}
+
+.loss-overlay.is-playing .sad-bot { animation: bot-flinch 2.4s .25s ease-in-out both; }
+
+@keyframes bot-flinch {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-5px) rotate(3deg); }
+  55% { transform: translateY(2px) rotate(-4deg); }
+}
+
+.sad-head {
+  position: relative;
+  width: 50%;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px solid rgba(121, 230, 196, .55);
+  border-radius: 48% 48% 42% 42%;
+  background: rgba(121, 230, 196, .08);
+}
+
+.sad-head::before,
+.sad-head::after {
+  content: "";
+  position: absolute;
+  top: 34%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+
+.sad-head::before { left: 24%; }
+.sad-head::after { right: 24%; }
+
+.sad-head i {
+  position: absolute;
+  top: 54%;
+  left: 36%;
+  width: 28%;
+  height: 8%;
+  border-top: 2px solid var(--mint);
+  border-radius: 50%;
+  transform: rotate(8deg);
+}
+
+.sad-antenna {
+  display: block;
+  width: 1px;
+  height: 16px;
+  margin: 0 auto 2px;
+  background: var(--mint);
+}
+
+.sad-antenna::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0 0 -2px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 8px var(--mint);
+}
+
+.sad-body {
+  width: 54%;
+  height: 28px;
+  margin: 3px auto 0;
+  border-radius: 4px 4px 10px 10px;
+  background: linear-gradient(180deg, rgba(121, 230, 196, .18), rgba(121, 230, 196, .04));
+  border: 1px solid rgba(121, 230, 196, .25);
+}
+
+.sad-bot small { font: 7px/1 var(--mono); letter-spacing: .12em; opacity: .65; }
+
+.anger {
+  position: absolute;
+  top: 27%;
+  left: 44%;
+  z-index: 4;
+}
+
+.anger i {
+  position: absolute;
+  color: var(--coral);
+  font: 800 26px/1 var(--font);
+  font-style: normal;
+  opacity: 0;
+}
+
+.loss-overlay.is-playing .anger i { animation: anger-pop .32s 1.25s both; }
+
+.anger i:first-child { left: 0; transform: rotate(-14deg); }
+.anger i:last-child { top: -16px; left: 20px; transform: rotate(12deg) scale(.7); }
+
+.loss-overlay.is-playing .anger i:last-child { animation-delay: 1.4s; }
+
+@keyframes anger-pop { to { opacity: 1; } }
+
+.speech {
+  position: absolute;
+  top: 15%;
+  left: 48%;
+  z-index: 4;
+  max-width: 30%;
+  padding: 10px 13px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 12px 12px 12px 4px;
+  color: #2a2020;
+  background: #fff6e4;
+  font-size: clamp(13px, 1.5vw, 18px);
+  font-weight: 700;
+  line-height: 1.35;
+  opacity: 0;
+  transform: translateY(10px) scale(.94);
+}
+
+.loss-overlay.is-playing .speech { animation: speech-in .3s 1.35s cubic-bezier(.2, 1.4, .4, 1) both; }
+
+.speech::after {
+  content: "";
+  position: absolute;
+  bottom: -8px;
+  left: 22px;
+  width: 14px;
+  height: 14px;
+  border-right: 1px solid rgba(255, 255, 255, .2);
+  border-bottom: 1px solid rgba(255, 255, 255, .2);
+  background: #fff6e4;
+  transform: rotate(45deg);
+}
+
+@keyframes speech-in { to { opacity: 1; transform: translateY(0) scale(1); } }
+
+.loss-caption {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-top: 12px;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 200, 87, .18);
+  border-radius: 10px;
+  background: rgba(8, 14, 21, .88);
+}
+
+.loss-caption h2 { margin: 7px 0 0; font-size: clamp(18px, 2vw, 24px); }
+.loss-caption p { max-width: 260px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.7; text-align: right; }
+
+.loss-skip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 6px;
+  color: var(--muted);
+  background: rgba(5, 10, 15, .7);
+  font: 9px/1 var(--mono);
+  letter-spacing: .08em;
+  transition: .18s;
+}
+
+.loss-skip:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255, 255, 255, .06); }
+.loss-skip span { margin-left: 4px; color: var(--amber); }
+
+/* ---------------- responsive ---------------- */
+
+@media (max-width: 1180px) {
+  .game { grid-template-columns: 208px minmax(0, 1fr) 208px; }
+  .start-main { padding: 32px 30px 24px; }
+  .brief-card { padding: 28px 22px 22px; }
+}
+
+@media (max-width: 1020px) {
+  .game { grid-template-columns: 190px minmax(0, 1fr) 190px; gap: 10px; padding: 10px 12px; }
+  .console { grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.3fr); gap: 16px; padding: 12px 16px; }
+  .meter-block { display: none; }
+  .topbar { padding: 0 16px; }
+  .brand-copy h1 { font-size: 17px; }
+  .status-pill { display: none; }
+  .door-card { padding: 11px; }
+}
+
+@media (max-width: 860px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100dvh; grid-template-rows: 64px auto auto; }
+  .topbar { position: sticky; top: 0; grid-template-columns: 1fr auto; }
+  .shift-clock { min-width: 0; align-items: flex-end; }
+  .shift-meta { display: none; }
+  .shift-track { width: 100px; }
+  .clock-hours { display: none; }
+  .top-actions { display: none; }
+  .game { grid-template-columns: 1fr; grid-auto-rows: auto; }
+  .stage { order: -1; min-height: 0; }
+  .viewport { height: min(62vw, 460px); flex: none; }
+  .rail { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .door-card { min-height: 300px; }
+  .instruction-card, .roster-card { grid-column: 1 / -1; }
+  .console { grid-template-columns: 1fr; gap: 12px; padding: 12px 16px 18px; }
+  .log-block { display: none; }
+  .start-shell { grid-template-columns: 1fr; }
+  .brief-card { display: none; }
+  .start-main { padding: 28px 22px 24px; }
+  .start-roster { grid-template-columns: repeat(3, 1fr); }
+  .overlay { padding: 12px; align-items: start; }
+  .start-shell { max-height: none; }
+
+  .loss-overlay { align-items: center; overflow-y: auto; padding: 10px; }
+  .loss-stage { width: 100%; }
+  .morning-scene { min-height: 390px; }
+  .morning-window { top: 7%; left: 6%; width: 28%; height: 24%; padding: 8px; border-width: 5px; }
+  .bed { left: 4%; width: 52%; height: 40%; }
+  .sleeper { left: 30%; width: 46%; }
+  .sleeper-body { height: 58px; }
+  .nightstand { right: 8%; bottom: 18%; width: 30%; }
+  .empty-bowl { height: 42px; }
+  .sad-bot { right: 5%; bottom: 8%; width: 17%; }
+  .speech { top: 8%; right: 6%; left: auto; max-width: 39%; padding: 8px 10px; font-size: 12px; }
+  .loss-caption { flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 8px; padding: 11px 13px; }
+  .loss-caption p { max-width: none; text-align: left; }
+  .loss-skip { top: 8px; right: 8px; }
+  .raid-room { height: 72vh; }
+  .fx-word { font-size: 26px; }
+  .raid-subagent { bottom: 27%; }
+}
+
+@media (max-width: 560px) {
+  .brand-copy .eyebrow { display: none; }
+  .brand-copy h1 { font-size: 16px; }
+  .brand-mark { width: 36px; height: 36px; }
+  .shift-clock { position: absolute; left: 50%; transform: translateX(-50%); }
+  .top-actions { display: none; }
+  .topbar { grid-template-columns: 1fr; }
+  .brand { visibility: hidden; }
+  .shift-clock { align-items: center; }
+  .stage-top { min-height: 20px; }
+  .viewport { height: 70vw; min-height: 300px; }
+  .office-hud { right: 8px; bottom: 8px; left: 8px; grid-template-columns: 1fr auto; }
+  .office-status { display: none; }
+  .rice-status { display: none; }
+  .camera-toggle { justify-self: end; }
+  .rail { grid-template-columns: 1fr; }
+  .door-card { min-height: 0; }
+  .instruction-card { display: none; }
+  .start-main h1 { font-size: 30px; }
+  .start-roster { display: none; }
+  .night-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .night-option { padding: 7px 5px; align-items: center; text-align: center; }
+  .night-name { font-size: 9px; }
+  .night-option small { font-size: 7px; }
+  .start-cta { flex-direction: column; align-items: stretch; gap: 8px; }
+  .start-tip { text-align: center; }
+  .start-keys { justify-content: center; }
+  .cam-select { gap: 3px; padding: 5px; }
+  .cam-btn { padding: 0 5px; }
+  .cam-btn small { display: none; }
+  .cam-close { min-width: 34px; padding: 0 6px; }
+  .cam-close span { display: none; }
+  .basin-prompt { right: 12px; bottom: 48px; left: 12px; }
+  .basin-copy small { display: none; }
+  .signal-copy p { white-space: normal; }
+  .end-shell { padding: 26px 18px 22px; }
+  .end-shell h1 { font-size: 23px; }
+  .end-actions { flex-direction: column; }
+  .end-actions .start-btn, .end-actions .ghost-btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+/* ---------------- runtime cost guards ----------------
+   Gameplay surfaces are almost opaque already; live backdrop sampling buys
+   little and is expensive on integrated GPUs. Only the two story overlays
+   keep a light blur. */
+.topbar,
+.console,
+.rice-status,
+.office-status,
+.basin-prompt,
+.signal-banner,
+.toast {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.overlay { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.loss-overlay { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* Stop compositing noise, scanlines, REC blink and frozen glows while the
+   camera is closed. They stay mounted for instant switching, but cost nothing. */
+.camera-view:not(.is-open) .feed-noise,
+.camera-view:not(.is-open) .feed-scanlines,
+.camera-view:not(.is-open) .rec i,
+.camera-view:not(.is-open) .actor.is-frozen .actor-avatar,
+.signal-banner:not(.is-visible) .signal-glyph span {
+  animation-play-state: paused;
+}
+
+/* The office is hidden behind the feed; pause its ambient steam too. */
+body.camera-on .steam { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .camera-view:not(.is-open) .feed-noise,
+  .camera-view:not(.is-open) .feed-scanlines,
+  .camera-view:not(.is-open) .rec i,
+  .signal-banner:not(.is-visible) .signal-glyph span { animation: none; }
+}
+
+/* ---------------- key guide ---------------- */
+
+.help-overlay {
+  z-index: 260;
+  padding: 20px;
+  background: rgba(2, 6, 10, .82);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.help-shell {
+  width: min(780px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 24px 26px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(121, 230, 196, .09), transparent 45%),
+    linear-gradient(145deg, #0d1a26, #08111b 68%);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .62);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(121, 230, 196, .25) transparent;
+}
+
+.help-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.help-head h2 {
+  margin: 5px 0 0;
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -.02em;
+}
+
+.help-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .03);
+  font-size: 11px;
+  transition: color .18s, border-color .18s, background .18s;
+}
+
+.help-close:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255, 255, 255, .06); }
+
+.help-lead {
+  margin: 14px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.help-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+
+.help-group h3 {
+  margin: 0 0 3px;
+  color: var(--faint);
+  font: 600 9px/1.4 var(--mono);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+
+.help-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(136, 205, 190, .08);
+}
+
+.help-row:first-of-type { border-top: 0; }
+.help-row kbd {
+  flex: none;
+  width: 30px;
+  height: 28px;
+  margin-top: 1px;
+  border-color: rgba(255, 200, 87, .3);
+  border-bottom-color: rgba(255, 200, 87, .45);
+  color: var(--amber);
+  background: rgba(255, 200, 87, .07);
+  font-size: 12px;
+}
+
+.help-row b { display: block; font-size: 12px; font-weight: 600; }
+.help-row small { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; line-height: 1.5; }
+.help-row i { font-style: normal; color: var(--muted); }
+
+.help-tips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 200, 87, .16);
+  border-radius: 9px;
+  color: var(--muted);
+  background: rgba(255, 200, 87, .035);
+  font-size: 10px;
+  line-height: 1.65;
+}
+
+.help-tips b { color: var(--amber-soft); font-weight: 600; }
+
+.help-fab {
+  display: none;
+  position: fixed;
+  right: 14px;
+  bottom: 86px;
+  z-index: 120;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--amber);
+  background: rgba(8, 17, 27, .92);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .45);
+  font: 600 16px/1 var(--mono);
+  place-items: center;
+}
+
+.help-btn.is-open { color: var(--amber); border-color: rgba(255, 200, 87, .4); background: rgba(255, 200, 87, .08); }
+
+@media (max-width: 760px) {
+  .help-shell { padding: 19px 18px 16px; }
+  .help-groups { grid-template-columns: 1fr; gap: 16px; }
+  .help-lead { margin: 12px 0 14px; }
+}
+
+@media (max-width: 560px) {
+  .help-fab { display: grid; }
+  .help-overlay { padding: 12px; align-items: center; }
+  .help-shell { max-height: calc(100vh - 24px); }
+  .help-head { gap: 10px; }
+  .help-close { padding: 6px 8px; }
+  .help-tips { gap: 5px 12px; }
+}
+
+@media (max-width: 860px) {
+  .help-fab { display: grid; }
+}
+
+.pause-dialog {
+  max-height: calc(100dvh - 32px);
+  width: min(500px, calc(100vw - 32px));
+  margin: auto;
+  color: var(--text);
+}
+.start-overlay { overflow-y: auto; align-items: safe center; }
+.pause-dialog::backdrop { background: rgba(2, 6, 10, .78); backdrop-filter: blur(6px); }
+.pause-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.save-slot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; }
+.save-slot[hidden] { display: none; }
+.save-status { color: var(--muted); font-size: 12px; line-height: 1.7; min-height: 1.7em; }
+.pause-dialog .save-status[data-error="true"] { color: var(--coral); }
+.pause-dialog .ghost-btn:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" role="img">
+            <path d="M7 20h26c0 8-5.8 13-13 13S7 28 7 20Z" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M11 20c1-5 4.6-8 9-8s8 3 9 8" fill="none" stroke="currentColor" stroke-width="2" opacity=".7"/>
+            <path d="M15 8c-2-2 2-3 0-5M21 7c-2-2 2-3 0-5M27 8c-2-2 2-3 0-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".6"/>
+            <path d="M3 23h34" stroke="currentColor" stroke-width="1" opacity=".35"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="eyebrow">PROTECT YOUR TOKEN · 1.07</span>
+          <h1>保卫大白饭</h1>
+        </div>
+      </div>
+
+      <div class="shift-clock" aria-label="值班时间">
+        <div class="shift-meta">
+          <span class="shift-label">NIGHT <b id="nightNum">01</b></span>
+          <span class="shift-divider"></span>
+          <span id="shiftState">值守中</span>
+        </div>
+        <div class="clock-row">
+          <span class="clock" id="clockTime">12:00</span>
+          <span class="clock-suffix" id="clockSuffix">AM</span>
+          <span class="clock-hours" id="clockHours">还剩 6 小时</span>
+        </div>
+        <div class="shift-track" aria-hidden="true"><i id="shiftProgress"></i></div>
+      </div>
+
+      <div class="top-actions">
+        <div class="status-pill" id="statusPill"><i></i><span>防御在线</span></div>
+        <button class="icon-btn" id="pauseBtn" type="button" aria-label="暂停游戏" title="暂停游戏 (P)" aria-haspopup="dialog" aria-controls="pauseDialog" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn help-btn" id="helpBtn" type="button" aria-label="按键指引" aria-expanded="false" title="按键指引 (H)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M6.5 13h.01M9.5 13h.01M12.5 13h.01M15.5 13h.01M18 13h.01M8 16h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="soundBtn" type="button" aria-label="关闭声音" title="声音">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 9h3l4-3v12l-4-3H5V9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M16 9.2a4 4 0 0 1 0 5.6M18.8 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 9h3l4-3v12l-4-3H5V9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="m16 10 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="game">
+      <aside class="rail rail-left" aria-label="左侧防御">
+        <section class="door-card" id="leftDoorCard" data-side="left">
+          <div class="card-topline">
+            <span class="card-code">L–01 / LEFT</span>
+            <span class="sensor-state" id="leftSensor">无信号</span>
+          </div>
+          <div class="door-visual" aria-hidden="true">
+            <svg viewBox="0 0 160 96">
+              <rect x="16" y="8" width="128" height="80" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".35"/>
+              <path d="M16 8h128M16 88h128" stroke="currentColor" stroke-width="1.2" opacity=".25"/>
+              <g class="mini-shutter" id="leftMiniShutter">
+                <rect x="18" y="10" width="124" height="76" rx="2" fill="currentColor" opacity=".09"/>
+                <path d="M18 30h124M18 50h124M18 70h124" stroke="currentColor" stroke-width="1" opacity=".35"/>
+                <rect x="30" y="12" width="100" height="12" rx="2" fill="currentColor" opacity=".14"/>
+              </g>
+              <circle cx="80" cy="50" r="4" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".6"/>
+              <path d="M8 94h144" stroke="currentColor" stroke-width="1" opacity=".25"/>
+            </svg>
+          </div>
+          <div class="door-heading">
+            <div>
+              <h2>左门</h2>
+              <p>LEFT INTERCEPT</p>
+            </div>
+            <span class="door-state" id="leftDoorState">未封锁</span>
+          </div>
+          <div class="arm-meter" aria-hidden="true"><i id="leftArmFill"></i></div>
+          <div class="hold-meter" id="leftHold" hidden>
+            <span>逼退</span>
+            <div class="hold-track"><i id="leftHoldFill"></i></div>
+            <b id="leftHoldText">0.0s</b>
+          </div>
+          <button class="control primary" id="leftDoorBtn" type="button">
+            <span>封锁左门</span><kbd>Q</kbd>
+          </button>
+          <button class="control subtle" id="leftDetectBtn" type="button" aria-pressed="false">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M5.5 8a9 9 0 0 0 0 8M8.2 9.7a5.5 5.5 0 0 0 0 4.6M18.5 8a9 9 0 0 1 0 8M15.8 9.7a5.5 5.5 0 0 1 0 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </span>
+            <span class="detect-copy">门口检测</span>
+            <b class="detect-state" id="leftDetectState">OFF</b>
+            <kbd>A</kbd>
+          </button>
+          <div class="door-alert" id="leftDoorAlert">
+            <span class="alert-pulse"></span>
+            <span>门口检测到 AI</span>
+          </div>
+        </section>
+
+        <section class="instruction-card">
+          <span class="eyebrow">SHIFT PROTOCOL</span>
+          <h3>值守要点</h3>
+          <p>普通门路 AI 到门后等待 <b>5 秒</b>，到时门关闭即可击退。</p>
+          <div class="key-list">
+            <span><kbd>C</kbd> 监控</span>
+            <span><kbd>1–5</kbd> 镜头</span>
+            <span><kbd>Q</kbd><kbd>E</kbd> 左右门</span>
+            <span><kbd>A</kbd><kbd>D</kbd> 检测</span>
+          </div>
+        </section>
+      </aside>
+
+      <section class="stage" aria-label="办公室与监控">
+        <div class="stage-top">
+          <div class="stage-title">
+            <span class="live-dot"></span>
+            <span id="viewLabel">办公室 · 实时画面</span>
+          </div>
+          <div class="stage-chips">
+            <span class="chip" id="cameraChip">监控关闭</span>
+            <span class="chip chip-warm" id="humChip">哼唱信号</span>
+          </div>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div class="office-scene" id="officeScene" data-left="open" data-right="open">
+            <svg class="office-art" viewBox="0 0 960 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="深夜的办公室：中间是放着大白饭的办公桌，左右各有一扇门">
+              <defs>
+                <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#0b1725"/>
+                  <stop offset="1" stop-color="#101f30"/>
+                </linearGradient>
+                <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#0a1520"/>
+                  <stop offset="1" stop-color="#050b12"/>
+                </linearGradient>
+                <linearGradient id="door" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#1c3043"/>
+                  <stop offset="1" stop-color="#0c1722"/>
+                </linearGradient>
+                <radialGradient id="bowlGlow" cx=".5" cy=".45" r=".6">
+                  <stop offset="0" stop-color="#ffd887" stop-opacity=".52"/>
+                  <stop offset=".55" stop-color="#ffc857" stop-opacity=".12"/>
+                  <stop offset="1" stop-color="#ffc857" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="screenGlow" cx=".5" cy=".5" r=".7">
+                  <stop offset="0" stop-color="#63f2c2" stop-opacity=".24"/>
+                  <stop offset="1" stop-color="#63f2c2" stop-opacity="0"/>
+                </radialGradient>
+                <filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%">
+                  <feGaussianBlur stdDeviation="8"/>
+                </filter>
+                <pattern id="wallLines" width="80" height="80" patternUnits="userSpaceOnUse">
+                  <path d="M80 0H0v80" fill="none" stroke="#8fe8d0" stroke-width=".5" opacity=".06"/>
+                </pattern>
+              </defs>
+
+              <rect width="960" height="560" fill="#050b12"/>
+              <rect x="0" y="0" width="960" height="405" fill="url(#wall)"/>
+              <rect x="0" y="0" width="960" height="405" fill="url(#wallLines)"/>
+              <path d="M0 405h960v155H0Z" fill="url(#floor)"/>
+              <path d="M0 405 190 560M160 405l60 155M320 405l20 155M480 405v155M640 405l-20 155M800 405l-60 155M960 405 770 560" stroke="#77d9c0" stroke-width="1" opacity=".09"/>
+              <path d="M0 470h960M0 528h960" stroke="#77d9c0" stroke-width="1" opacity=".07"/>
+
+              <!-- wall dressing -->
+              <g opacity=".55">
+                <rect x="366" y="72" width="228" height="68" rx="4" fill="#0a1720" stroke="#8fe8d0" stroke-width="1" opacity=".5"/>
+                <text x="480" y="101" text-anchor="middle" fill="#8fe8d0" font-size="10" letter-spacing="4" opacity=".75">TOKEN VAULT</text>
+                <text x="480" y="122" text-anchor="middle" fill="#ffc857" font-size="15" letter-spacing="7">SECURE · 06:00</text>
+                <path d="M330 72h-34M630 72h34" stroke="#8fe8d0" stroke-width="1" opacity=".5"/>
+              </g>
+
+              <!-- vent -->
+              <g opacity=".7">
+                <rect x="438" y="24" width="84" height="30" rx="3" fill="#0b1722" stroke="#6f9a9b" stroke-width="1.2"/>
+                <path d="M447 33h66M447 39h66M447 45h66" stroke="#6f9a9b" stroke-width="1" opacity=".5"/>
+              </g>
+
+              <!-- left door -->
+              <g>
+                <path d="M24 128v310h158V128Z" fill="#08121d" stroke="#274255" stroke-width="2"/>
+                <path d="M40 144v278h126V144Z" fill="url(#door)" stroke="#3f6377" stroke-width="2"/>
+                <g class="door-panel" data-panel="left">
+                  <path d="M40 144v278h126V144Z" fill="#172a3a" stroke="#4b748a" stroke-width="2"/>
+                  <path d="M53 158v250h100V158Z" fill="none" stroke="#6f9a9b" stroke-width="1" opacity=".35"/>
+                  <path d="M40 194h126M40 244h126M40 294h126M40 344h126" stroke="#88b6bd" stroke-width="1" opacity=".18"/>
+                  <rect x="68" y="164" width="70" height="16" rx="2" fill="#ffc857" opacity=".2"/>
+                  <text x="103" y="176" text-anchor="middle" fill="#ffd887" font-size="8" letter-spacing="2">INTERCEPT</text>
+                </g>
+                <path d="M40 144v278h126V144Z" fill="none" stroke="#8fe8d0" stroke-width="1" opacity=".18"/>
+                <circle class="door-lamp" id="leftDoorLamp" cx="178" cy="126" r="5" fill="#6f9a9b"/>
+                <path d="M8 438h190" stroke="#355267" stroke-width="4"/>
+                <text x="103" y="458" text-anchor="middle" fill="#6f9a9b" font-size="9" letter-spacing="3">LEFT / L-01</text>
+                <g class="door-eyes" id="leftDoorEyes">
+                  <ellipse cx="84" cy="282" rx="7" ry="4" fill="#ffcf74"/>
+                  <ellipse cx="118" cy="282" rx="7" ry="4" fill="#ffcf74"/>
+                </g>
+              </g>
+
+              <!-- right door -->
+              <g>
+                <path d="M778 128v310h158V128Z" fill="#08121d" stroke="#274255" stroke-width="2"/>
+                <path d="M794 144v278h126V144Z" fill="url(#door)" stroke="#3f6377" stroke-width="2"/>
+                <g class="door-panel" data-panel="right">
+                  <path d="M794 144v278h126V144Z" fill="#172a3a" stroke="#4b748a" stroke-width="2"/>
+                  <path d="M807 158v250h100V158Z" fill="none" stroke="#6f9a9b" stroke-width="1" opacity=".35"/>
+                  <path d="M794 194h126M794 244h126M794 294h126M794 344h126" stroke="#88b6bd" stroke-width="1" opacity=".18"/>
+                  <rect x="822" y="164" width="70" height="16" rx="2" fill="#ffc857" opacity=".2"/>
+                  <text x="857" y="176" text-anchor="middle" fill="#ffd887" font-size="8" letter-spacing="2">INTERCEPT</text>
+                </g>
+                <path d="M794 144v278h126V144Z" fill="none" stroke="#8fe8d0" stroke-width="1" opacity=".18"/>
+                <circle class="door-lamp" id="rightDoorLamp" cx="878" cy="126" r="5" fill="#6f9a9b"/>
+                <path d="M762 438h190" stroke="#355267" stroke-width="4"/>
+                <text x="857" y="458" text-anchor="middle" fill="#6f9a9b" font-size="9" letter-spacing="3">RIGHT / R-01</text>
+                <g class="door-eyes" id="rightDoorEyes">
+                  <ellipse cx="838" cy="282" rx="7" ry="4" fill="#ffcf74"/>
+                  <ellipse cx="872" cy="282" rx="7" ry="4" fill="#ffcf74"/>
+                </g>
+              </g>
+
+              <!-- plant and shelf -->
+              <g opacity=".75">
+                <path d="M286 390h74v22h-74Z" fill="#0d1a25" stroke="#355267" stroke-width="1"/>
+                <path d="M310 390v-42M334 390v-64" stroke="#4e7d73" stroke-width="2"/>
+                <path d="M310 348c-18-2-26-12-24-24 14 0 24 8 24 24ZM334 326c16-6 24-16 20-28-12 2-20 12-20 28ZM310 368c-14 4-24 0-30-8 10-10 22-10 30 8Z" fill="#2d6e5f" opacity=".8"/>
+                <rect x="270" y="412" width="112" height="10" rx="2" fill="#101f2b" stroke="#355267" stroke-width="1"/>
+              </g>
+
+              <!-- desk -->
+              <g>
+                <rect x="246" y="414" width="468" height="18" rx="3" fill="#1c2b31" stroke="#58706d" stroke-width="1.4"/>
+                <rect x="246" y="432" width="468" height="7" fill="#0b141b" opacity=".8"/>
+                <path d="M276 439v72M684 439v72" stroke="#243b44" stroke-width="7" opacity=".7"/>
+                <path d="M276 488h408" stroke="#162a33" stroke-width="2" opacity=".6"/>
+              </g>
+
+              <!-- monitor -->
+              <g>
+                <rect x="360" y="258" width="236" height="150" rx="8" fill="#07100e" stroke="#43655f" stroke-width="3"/>
+                <rect x="372" y="270" width="212" height="116" rx="3" fill="#0b211c"/>
+                <circle cx="478" cy="395" r="3" fill="#6f9a9b" opacity=".5"/>
+                <path d="M478 408v10M436 420h84" stroke="#43655f" stroke-width="5" stroke-linecap="round"/>
+                <g opacity=".9">
+                  <text x="384" y="289" fill="#71e6bf" font-size="8" letter-spacing="2">SUBAGENT / NIGHT WATCH</text>
+                  <path d="M384 296h188" stroke="#71e6bf" stroke-width=".7" opacity=".3"/>
+                  <text x="384" y="318" fill="#b8fff0" font-size="16" font-family="ui-monospace, monospace">TOKEN 100.0</text>
+                  <g transform="translate(384 330)">
+                    <rect width="72" height="42" rx="2" fill="#0d2a23" stroke="#71e6bf" stroke-width=".6" opacity=".8"/>
+                    <rect x="80" width="72" height="42" rx="2" fill="#0d2a23" stroke="#71e6bf" stroke-width=".6" opacity=".8"/>
+                    <rect x="160" width="72" height="42" rx="2" fill="#0d2a23" stroke="#71e6bf" stroke-width=".6" opacity=".8"/>
+                    <path d="M8 30l12-12 8 8 14-14 10 18" fill="none" stroke="#71e6bf" stroke-width="1.4" opacity=".6"/>
+                    <path d="M88 30h56M88 22h38M168 30h56M168 22h30" stroke="#71e6bf" stroke-width="1.2" opacity=".45"/>
+                  </g>
+                </g>
+                <rect x="360" y="258" width="236" height="150" rx="8" fill="url(#screenGlow)" opacity=".35"/>
+                <path d="M352 418h252" stroke="#7dffd8" stroke-width="1" opacity=".08"/>
+              </g>
+
+              <!-- keyboard and mug -->
+              <g opacity=".8">
+                <rect x="422" y="424" width="142" height="15" rx="2" fill="#0a161d" stroke="#41645d" stroke-width="1"/>
+                <path d="M434 429h118M434 433h118" stroke="#6fa297" stroke-width=".8" opacity=".35"/>
+                <path d="M302 408h22v15h-22Z" fill="#0e1c22" stroke="#52786f" stroke-width="1"/>
+                <path d="M324 411h7v7h-7" fill="none" stroke="#52786f" stroke-width="1"/>
+                <path d="M308 402c-4-5 4-7 0-12M316 402c-4-5 4-7 0-12" stroke="#6fa297" stroke-width="1" opacity=".35" stroke-linecap="round"/>
+              </g>
+
+              <!-- rice bowl -->
+              <g class="rice-bowl">
+                <ellipse cx="632" cy="404" rx="64" ry="13" fill="#ffc857" opacity=".1" filter="url(#softGlow)"/>
+                <path d="M586 380h92c-2 22-19 34-46 34s-44-12-46-34Z" fill="#1a2528" stroke="#cfb37c" stroke-width="1.6"/>
+                <ellipse cx="632" cy="380" rx="46" ry="13" fill="#efe6cd" stroke="#cfb37c" stroke-width="1.4"/>
+                <path d="M593 378c7-12 20-17 39-17s32 5 39 17c-12 7-25 10-39 10s-27-3-39-10Z" fill="#f7f2e4"/>
+                <path d="M604 369c4-6 12-8 20-7M632 367c5-2 10-1 14 1M646 374c4-1 7 0 10 2" stroke="#d8c9a8" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+                <path d="M614 377c4-3 9-3 13 0M638 377c4-3 9-3 13 0" stroke="#a69676" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+                <path d="M586 380h92" stroke="#f3dba6" stroke-width="1" opacity=".5"/>
+                <text x="632" y="430" text-anchor="middle" fill="#d8c49e" font-size="9" letter-spacing="4">WHITE RICE</text>
+                <g class="steam">
+                  <path d="M620 352c-10-12 8-17 0-30M636 349c-10-12 8-17 0-30M652 353c-10-12 8-17 0-30" fill="none" stroke="#ffe6b3" stroke-width="2" stroke-linecap="round" opacity=".28"/>
+                </g>
+              </g>
+
+              <!-- foreground desk edge -->
+              <path d="M0 560V512h960v48Z" fill="#04090e"/>
+              <path d="M0 512h960" stroke="#16303a" stroke-width="2" opacity=".8"/>
+              <g opacity=".25">
+                <path d="M96 560v-36M160 560v-20M800 560v-32M864 560v-18" stroke="#6fa297" stroke-width="1"/>
+              </g>
+            </svg>
+
+            <div class="office-hud">
+              <div class="rice-status">
+                <span class="rice-dot"></span>
+                <span>大白饭</span>
+                <b id="riceState">安全</b>
+              </div>
+              <button class="camera-toggle" id="cameraToggle" type="button">
+                <span class="cam-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 10 5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                </span>
+                <span id="cameraToggleText">打开监控</span>
+                <kbd>C</kbd>
+              </button>
+              <div class="office-status">
+                <span id="officeHint">一切安静</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="camera-view" id="cameraView" aria-hidden="true">
+            <div class="feed" id="feed">
+              <div class="feed-world" aria-hidden="true"></div>
+              <div class="feed-prop" id="feedProp" aria-hidden="true"></div>
+              <div class="feed-actors" id="feedActors"></div>
+              <div class="feed-scanlines" aria-hidden="true"></div>
+              <div class="feed-noise" aria-hidden="true"></div>
+              <div class="feed-vignette" aria-hidden="true"></div>
+              <div class="feed-frame" aria-hidden="true">
+                <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+              </div>
+              <div class="feed-head">
+                <span class="rec"><i></i>REC</span>
+                <span class="feed-id" id="feedCamNo">CAM 01</span>
+                <span class="feed-room" id="feedRoomName">开放办公区</span>
+                <span class="feed-time" id="feedTime">00:00:00</span>
+              </div>
+              <div class="feed-foot">
+                <span>SIGNAL <b id="feedSignal">92</b>%</span>
+                <span>NIGHT VISION · ON</span>
+                <span id="feedOccupancy">0 个目标</span>
+              </div>
+              <div class="basin-prompt" id="basinPrompt">
+                <span class="basin-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32"><path d="M5 14h22c-1 8-5 12-11 12S6 22 5 14Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 10c1-4 4-6 8-6s7 2 8 6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 6c1-2 4-3 5-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                </span>
+                <span class="basin-copy"><b>找到 DeepSeek 了</b><small>趁它还在哼歌，把铁盆扣上去</small></span>
+                <button id="basinBtn" type="button">扣上铁盆 <kbd>B</kbd></button>
+              </div>
+            </div>
+            <div class="cam-select" id="camSelect" role="group" aria-label="选择摄像头"></div>
+          </div>
+
+          <div class="signal-banner" id="signalBanner">
+            <div class="signal-glyph" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="signal-copy">
+              <b id="signalTitle">检测到哼唱信号</b>
+              <p id="signalText">打开监控，找到 DeepSeek，把铁盆扣上去。</p>
+            </div>
+            <div class="signal-timer" id="signalTimer">12.0s</div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="stage-foot">
+          <span class="stage-foot-item"><i class="legend-dot online"></i><span id="footMode">普通值守</span></span>
+          <span class="stage-foot-item">守到 <b>06:00 AM</b> 即胜利</span>
+          <span class="stage-foot-item stage-foot-right" id="footHint">按 C 监控 · 1–5 切镜头</span>
+        </div>
+      </section>
+
+      <aside class="rail rail-right" aria-label="右侧防御">
+        <section class="door-card" id="rightDoorCard" data-side="right">
+          <div class="card-topline">
+            <span class="card-code">R–01 / RIGHT</span>
+            <span class="sensor-state" id="rightSensor">无信号</span>
+          </div>
+          <div class="door-visual" aria-hidden="true">
+            <svg viewBox="0 0 160 96">
+              <rect x="16" y="8" width="128" height="80" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".35"/>
+              <path d="M16 8h128M16 88h128" stroke="currentColor" stroke-width="1.2" opacity=".25"/>
+              <g class="mini-shutter" id="rightMiniShutter">
+                <rect x="18" y="10" width="124" height="76" rx="2" fill="currentColor" opacity=".09"/>
+                <path d="M18 30h124M18 50h124M18 70h124" stroke="currentColor" stroke-width="1" opacity=".35"/>
+                <rect x="30" y="12" width="100" height="12" rx="2" fill="currentColor" opacity=".14"/>
+              </g>
+              <circle cx="80" cy="50" r="4" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".6"/>
+              <path d="M8 94h144" stroke="currentColor" stroke-width="1" opacity=".25"/>
+            </svg>
+          </div>
+          <div class="door-heading">
+            <div>
+              <h2>右门</h2>
+              <p>RIGHT INTERCEPT</p>
+            </div>
+            <span class="door-state" id="rightDoorState">未封锁</span>
+          </div>
+          <div class="arm-meter" aria-hidden="true"><i id="rightArmFill"></i></div>
+          <div class="hold-meter" id="rightHold" hidden>
+            <span>逼退</span>
+            <div class="hold-track"><i id="rightHoldFill"></i></div>
+            <b id="rightHoldText">0.0s</b>
+          </div>
+          <button class="control primary" id="rightDoorBtn" type="button">
+            <span>封锁右门</span><kbd>E</kbd>
+          </button>
+          <button class="control subtle" id="rightDetectBtn" type="button" aria-pressed="false">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M5.5 8a9 9 0 0 0 0 8M8.2 9.7a5.5 5.5 0 0 0 0 4.6M18.5 8a9 9 0 0 1 0 8M15.8 9.7a5.5 5.5 0 0 1 0 4.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </span>
+            <span class="detect-copy">门口检测</span>
+            <b class="detect-state" id="rightDetectState">OFF</b>
+            <kbd>D</kbd>
+          </button>
+          <div class="door-alert" id="rightDoorAlert">
+            <span class="alert-pulse"></span>
+            <span>门口检测到 AI</span>
+          </div>
+        </section>
+
+        <section class="roster-card">
+          <div class="roster-head">
+            <span class="eyebrow">ACTIVE ROSTER</span>
+            <b id="rosterCount">1 / 5</b>
+          </div>
+          <ul class="roster-list" id="rosterList"></ul>
+          <p class="roster-note" id="rosterNote">第 1 夜：GPT 已上线</p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="console">
+      <section class="token-block" aria-label="预留 token">
+        <div class="token-heading">
+          <span class="token-label"><i></i>预留 TOKEN</span>
+          <span class="token-value"><b id="powerValue">100.0</b><small>%</small></span>
+        </div>
+        <div class="token-track" id="powerTrack" aria-hidden="true">
+          <i id="powerFill"></i>
+          <span class="token-ticks"></span>
+        </div>
+        <div class="token-meta">
+          <span id="drainRate">当前消耗 0.00 / 秒</span>
+          <span id="powerEta">低负载可撑 11:06</span>
+        </div>
+      </section>
+
+      <section class="log-block" aria-label="事件记录">
+        <div class="log-heading">
+          <span class="eyebrow">EVENT LOG</span>
+          <span class="log-live"><i></i>LIVE</span>
+        </div>
+        <ol class="log-list" id="eventLog"></ol>
+      </section>
+
+      <section class="meter-block" aria-label="班次概览">
+        <div class="meter">
+          <span>SHIFT</span>
+          <b id="shiftMeter">0%</b>
+          <div class="meter-bar"><i id="shiftMeterFill"></i></div>
+        </div>
+        <div class="meter">
+          <span>DEFENSE</span>
+          <b id="defenseMeter">0 / 4</b>
+          <div class="defense-dots" id="defenseDots">
+            <i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+      </section>
+    </footer>
+  </div>
+
+  <div class="overlay start-overlay" id="startOverlay">
+    <div class="start-shell">
+      <div class="start-main">
+        <div class="start-kicker"><span class="live-dot"></span>1.07 · 网页版</div>
+        <h1>今晚，守住这碗<span>大白饭</span>。</h1>
+        <p class="start-lead">用户已经睡了。五只 AI 还在办公室游荡，它们的目标只有一个——用户预留的 token。你是今晚的值班子智能体。</p>
+
+        <div class="start-roster" id="startRoster" aria-label="AI 名单"></div>
+
+        <div class="mode-tabs" role="tablist" aria-label="选择游戏模式">
+          <button class="mode-tab is-selected" id="levelModeTab" type="button" role="tab" aria-selected="true" aria-controls="levelModePanel">
+            <span class="mode-tab-icon">01</span><span><b>关卡模式</b><small>逐夜挑战，熟悉防守节奏</small></span>
+          </button>
+          <button class="mode-tab" id="customModeTab" type="button" role="tab" aria-selected="false" aria-controls="customModePanel">
+            <span class="mode-tab-icon">⚙</span><span><b>自定义模式</b><small id="customTabHint">自选 AI、速度与 token</small></span>
+          </button>
+        </div>
+
+        <section class="mode-panel" id="levelModePanel" role="tabpanel" aria-labelledby="levelModeTab">
+        <div class="start-section-head">
+          <span class="eyebrow">STORY MODE</span>
+          <span class="start-section-note">新游戏从第一夜开始 · 通关后自动记录章节</span>
+        </div>
+        <div class="start-cta">
+          <button class="start-btn" id="startBtn" type="button">
+            <span>开始值守</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="start-tip">守到早上 6:00，token 还在，就算赢。</span>
+        </div>
+        </section>
+
+        <section class="mode-panel mode-panel-custom" id="customModePanel" role="tabpanel" aria-labelledby="customModeTab" hidden>
+          <div class="custom-lock" id="customLock">
+            自定义模式尚未解锁。通关普通第 5 夜，或输入开发解锁码
+            <input id="unlockCode" type="password" inputmode="numeric" maxlength="6" placeholder="6 位解锁码" aria-label="开发解锁码">
+            <button class="ghost-btn" id="unlockBtn" type="button" style="min-height:28px;padding:0 10px;font-size:9px">解锁</button>
+          </div>
+          <div class="custom-panel" id="customSettings" aria-disabled="true">
+            <div class="custom-ai-grid" id="customAiGrid"></div>
+            <div class="custom-setting"><label for="customPower">总 token <span>0–1,000,000</span></label><input id="customPower" type="number" min="0" max="1000000" step="1" value="100"></div>
+            <div class="custom-setting"><label for="customDrain">消耗倍率 <span>0–100</span></label><input id="customDrain" type="number" min="0" max="100" step="0.1" value="1"></div>
+            <div class="custom-setting"><label for="customCameraDrain">监控耗电 / 秒</label><input id="customCameraDrain" type="number" min="0" max="100" step="0.01" value="0.1"></div>
+            <div class="custom-settings-foot">每个 AI 可独立启用，并设置移动速度（0.1–10 倍）与休息时间（0–300 秒）。</div>
+          </div>
+          <div class="start-cta">
+            <button class="start-btn" id="startCustomBtn" type="button" disabled><span>开始自定义值守</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span class="start-tip">设置会在开局时应用。</span>
+            <span class="unlock-status" id="unlockStatus">🔒 尚未解锁</span>
+          </div>
+        </section>
+        <div class="save-slot" id="savedNight" hidden>
+          <button class="ghost-btn" id="continueBtn" type="button">读取存档</button>
+          <span class="save-status" id="savedNightInfo" role="status"></span>
+        </div>
+        <div class="start-keys">
+          <span><kbd>C</kbd> 开关监控</span>
+          <span><kbd>1–5</kbd> 直达镜头</span>
+          <span><kbd>Q</kbd><kbd>E</kbd> 左右门</span>
+          <span><kbd>A</kbd><kbd>D</kbd> 门口检测</span>
+          <span><kbd>B</kbd> 扣铁盆</span>
+          <span><kbd>P</kbd> 暂停</span>
+        </div>
+      </div>
+
+      <aside class="brief-card">
+        <div class="brief-head">
+          <span class="eyebrow">MISSION BRIEF</span>
+          <span class="brief-badge">06:00</span>
+        </div>
+        <h2>用户睡着之后</h2>
+        <p>你只有 100 token。门、检测、监控都会消耗它，归零就彻底停摆。</p>
+        <ul class="brief-list">
+          <li><span class="brief-index">01</span><div><b>两扇门，两个方向</b><small>关门立即生效；豆包冲到左门时立即判定。</small></div></li>
+          <li><span class="brief-index">02</span><div><b>GPT 怕被看见</b><small>监控正对 GPT 时它会停住，但已经到了门口就另说。</small></div></li>
+          <li><span class="brief-index">03</span><div><b>听见哼歌就找 DeepSeek</b><small>第 5 夜，哼歌 12 秒内把铁盆扣到它头上，否则它会走管道。</small></div></li>
+        </ul>
+        <div class="brief-footer"><span class="live-dot"></span>所有系统已接入 · 等待值守</div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="overlay end-overlay" id="endOverlay">
+    <div class="end-shell">
+      <div class="end-mark" id="endMark" aria-hidden="true">
+        <svg viewBox="0 0 96 96"><path d="M18 48h60c-2 22-14 34-30 34S20 70 18 48Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M24 38c3-13 12-20 24-20s21 7 24 20" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M36 24c-3-6 6-8 1-14M48 22c-3-6 6-8 1-14M60 24c-3-6 6-8 1-14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>
+      </div>
+      <span class="end-kicker" id="endKicker">SHIFT COMPLETE</span>
+      <h1 id="endTitle">早上好，token 还在。</h1>
+      <p class="end-copy" id="endCopy">06:00 AM，用户醒来，大白饭完好无损。</p>
+      <div class="end-stats">
+        <div><span>坚持时长</span><b id="endTime">06:00</b></div>
+        <div><span>剩余 token</span><b id="endPower">--</b></div>
+        <div><span>值守夜晚</span><b id="endNight">NIGHT 01</b></div>
+      </div>
+      <div class="end-actions">
+        <button class="start-btn" id="retryBtn" type="button"><span>再守一夜</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="ghost-btn" id="backBtn" type="button">返回准备室</button>
+      </div>
+      <p class="end-note" id="endNote">下一夜，它们会更早出现。</p>
+    </div>
+  </div>
+
+  <div class="loss-overlay is-hidden" id="lossOverlay" role="dialog" aria-modal="true" aria-label="失败演出：用户醒来发现 token 被吃光">
+    <div class="loss-stage">
+      <div class="morning-scene" aria-hidden="true">
+        <div class="morning-window"><span class="morning-sun"></span><b>06:00</b><small>AM</small></div>
+        <div class="wall-line"></div>
+        <div class="bed">
+          <div class="bed-head"></div>
+          <div class="pillow"></div>
+          <div class="sleeper" id="lossSleeper">
+            <div class="sleeper-head">
+              <svg viewBox="0 0 80 80">
+                <path d="M20 33l14 5M60 33l-14 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="30" cy="48" r="2.8" fill="currentColor"/>
+                <circle cx="50" cy="48" r="2.8" fill="currentColor"/>
+                <path d="M33 60h14v4c0 5-3.2 8-7 8s-7-3-7-8Z" fill="currentColor" opacity=".9"/>
+                <path d="M35 63h10" stroke="#f8d8bf" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="sleeper-body"></div>
+          </div>
+          <div class="blanket"></div>
+          <div class="bed-frame"></div>
+        </div>
+        <div class="nightstand">
+          <div class="empty-bowl"><span></span><i></i></div>
+          <div class="token-zero">TOKEN <b>0.0</b></div>
+        </div>
+        <div class="sad-bot" id="lossBot">
+          <span class="sad-antenna"></span>
+          <div class="sad-head"><i></i><i></i></div>
+          <div class="sad-body"></div>
+          <small>SUBAGENT</small>
+        </div>
+        <div class="anger" id="lossAnger"><i>!</i><i>!</i></div>
+        <div class="speech" id="lossSpeech">我的 token 呢？！</div>
+      </div>
+      <div class="loss-caption">
+        <div>
+          <span class="eyebrow">06:00 AM · USER AWAKE</span>
+          <h2>用户醒了，碗空了。</h2>
+        </div>
+        <p>被吃掉的不是饭，是用户留给你的 token。</p>
+      </div>
+      <button class="loss-skip" id="lossSkip" type="button">跳过 <span>→</span></button>
+    </div>
+  </div>
+
+  <div class="fx-layer" id="fxLayer" aria-hidden="true">
+    <div class="fx-flash"></div>
+    <div class="raid-scene">
+      <div class="raid-room">
+        <div class="raid-door left" id="raidDoorLeft"></div>
+        <div class="raid-door right" id="raidDoorRight"></div>
+        <div class="raid-vent" id="raidVent"></div>
+        <div class="raid-desk">
+          <div class="raid-bowl">
+            <div class="raid-rice"></div>
+            <div class="raid-grains"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+        <div class="raid-ai" id="raidAi"><div class="fx-face" id="fxFace"></div></div>
+        <div class="raid-subagent"><span></span>SUBAGENT · 拦截</div>
+        <div class="raid-stamp">拦截失败</div>
+        <div class="fx-caption" id="fxCaption">它冲进来了。</div>
+      </div>
+    </div>
+    <div class="fx-word" id="fxWord">啊呜——</div>
+  </div>
+
+  <dialog class="help-shell pause-dialog" id="pauseDialog" aria-labelledby="pauseTitle">
+    <div class="help-head">
+      <h2 id="pauseTitle">值守已暂停</h2>
+      <button class="help-close" id="resumeBtn" type="button" autofocus>继续游戏 <kbd>P</kbd></button>
+    </div>
+    <p class="help-lead" id="pauseSummary"></p>
+    <div class="pause-actions">
+      <button class="start-btn" id="saveBtn" type="button">保存进度</button>
+      <button class="ghost-btn" id="loadBtn" type="button">读取存档</button>
+      <button class="ghost-btn" id="saveExitBtn" type="button">保存并回准备室</button>
+    </div>
+    <p class="save-status" id="saveStatus" role="status"></p>
+  </dialog>
+
+  <div class="overlay help-overlay is-hidden" id="helpOverlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="help-shell">
+      <div class="help-head">
+        <div>
+          <span class="eyebrow">CONTROL REFERENCE</span>
+          <h2 id="helpTitle">按键指引</h2>
+        </div>
+        <button class="help-close" id="helpClose" type="button">关闭 <kbd>H</kbd></button>
+      </div>
+      <p class="help-lead">值班时不用离开界面，记住这几个键就能守住大白饭。打开指引时，夜间计时会自动暂停。</p>
+
+      <div class="help-groups">
+        <section class="help-group">
+          <h3>夜间操作</h3>
+          <div class="help-row"><kbd>C</kbd><div><b>监控</b><small>打开 / 关闭摄像头画面</small></div></div>
+          <div class="help-row"><kbd>1–5</kbd><div><b>直达镜头</b><small>按数字直接切到 CAM 01–05，没开监控时自动打开</small></div></div>
+          <div class="help-row"><kbd>Q</kbd><div><b>左门</b><small>开 / 关左侧拦截门</small></div></div>
+          <div class="help-row"><kbd>E</kbd><div><b>右门</b><small>开 / 关右侧拦截门</small></div></div>
+          <div class="help-row"><kbd>A</kbd><div><b>左检测</b><small>开启 / 关闭左侧门口检测</small></div></div>
+          <div class="help-row"><kbd>D</kbd><div><b>右检测</b><small>开启 / 关闭右侧门口检测</small></div></div>
+          <div class="help-row"><kbd>B</kbd><div><b>扣铁盆</b><small>监控正对 DeepSeek 时使用</small></div></div>
+        </section>
+
+        <section class="help-group">
+          <h3>界面与流程</h3>
+          <div class="help-row"><kbd>P</kbd><div><b>暂停 / 继续</b><small>暂停菜单可保存或读取当前夜晚</small></div></div>
+          <div class="help-row"><kbd>H</kbd><div><b>按键指引</b><small>打开 / 关闭这张说明；按 <i>?</i> 也可以</small></div></div>
+          <div class="help-row"><kbd>Esc</kbd><div><b>退出当前画面</b><small>优先关闭指引，其次关闭监控</small></div></div>
+          <div class="help-row"><kbd>Enter</kbd><div><b>开始 / 再来一夜</b><small>准备室开始值守，结算页再守一夜</small></div></div>
+          <div class="help-row"><kbd>Space</kbd><div><b>跳过失败演出</b><small>失败动画播放时可用</small></div></div>
+        </section>
+      </div>
+
+      <div class="help-tips">
+        <span><b>门</b> 普通门路 AI 等待 5 秒后查门；分身自行离去，豆包冲刺抵达时立即查左门。</span>
+        <span><b>检测</b> 只报警，不拦截；<b>监控</b> 会持续消耗 token。</span>
+        <span><b>Token</b> 归零后门、检测、监控全部离线，只能撑到 6 点。</span>
+      </div>
+    </div>
+  </div>
+
+  <button class="help-fab" type="button" data-help-open aria-label="打开按键指引" title="按键指引 (H)">?</button>
+
+  <script src="web/rice-backend.js"></script>
+  <script>
+/* ============================================================
+   保卫大白饭 · Protect Your Token
+   A dependency-free playable front-end prototype.
+   The simulation mirrors the C++ backend:
+   GameWorld / AnimatronicAI / PowerSystem / CameraSystem.
+   ============================================================ */
+
+'use strict';
+
+/* ------------------------------ constants ------------------------------ */
+
+const HOUR_DURATION = 60;
+const SHIFT_DURATION = 360;
+const LOSS_SEQUENCE_MS = 4800;
+const LOSS_SEQUENCE_REDUCED_MS = 1400;
+
+const ROOMS = [
+  { name: '开放办公区', short: '办公区', code: 'CAM 01' },
+  { name: '打印间', short: '打印间', code: 'CAM 02' },
+  { name: '北侧走廊', short: '走廊', code: 'CAM 03' },
+  { name: '茶水间', short: '茶水间', code: 'CAM 04' },
+  { name: '门厅', short: '门厅', code: 'CAM 05' }
+];
+
+const ROSTER = [
+  {
+    type: 'GPT', short: 'GPT', name: 'GPT 6 Astra', route: 'right', routeLabel: '右门',
+    color: '#6fe3ba', soft: 'rgba(111, 227, 186, .17)', glow: 'rgba(111, 227, 186, .28)',
+    tagline: '被看着就不动',
+    intro: '走右门。监控正对它时，它会停下来。'
+  },
+  {
+    type: 'Claude', short: 'Claude', name: 'Claude Fable 5.2', route: 'left', routeLabel: '左门',
+    color: '#f0a76b', soft: 'rgba(240, 167, 107, .17)', glow: 'rgba(240, 167, 107, .26)',
+    tagline: '不紧不慢，从左边来',
+    intro: '走左门。节奏稳定，门是唯一答案。'
+  },
+  {
+    type: 'Qwen', short: 'Qwen', name: 'Qwen 4 Max', route: 'right', routeLabel: '右门',
+    color: '#74adff', soft: 'rgba(116, 173, 255, .17)', glow: 'rgba(116, 173, 255, .26)',
+    tagline: '从右门再来一个',
+    intro: '走右门。和 GPT 一起挤在右边。'
+  },
+  {
+    type: 'DouBao', short: 'DouBao', name: 'DouBao', route: 'left', routeLabel: '左门',
+    color: '#ff837d', soft: 'rgba(255, 131, 125, .17)', glow: 'rgba(255, 131, 125, .26)',
+    tagline: '解封后冲刺',
+    intro: '监控注视会减缓解封；冲刺 3 秒后检查左门。'
+  },
+  {
+    type: 'DeepSeek', short: 'DeepSeek', name: 'DeepSeek V4.1 Flash', route: 'vent', routeLabel: '管道',
+    color: '#b79bff', soft: 'rgba(183, 155, 255, .18)', glow: 'rgba(183, 155, 255, .3)',
+    tagline: '哼歌、管道、铁盆',
+    intro: '第 5 夜登场。哼歌时找到它，扣上铁盆。'
+  }
+];
+
+ROSTER.push({...ROSTER[1], type:'FakeClaude', short:'SubClaude', name:'SubClaude',
+  tagline:'分身只干扰检测', intro:'与 Claude 共用左门，等待结束后离开。'});
+const ROSTER_BY_TYPE = Object.fromEntries(ROSTER.map(a => [a.type, a]));
+/* ------------------------------ avatars ------------------------------ */
+
+function avatarSvg(type) {
+  const a = ROSTER_BY_TYPE[type];
+  const c = a ? a.color : '#9fb4c1';
+  const soft = a ? a.soft : 'rgba(159,180,193,.15)';
+
+  if (type === 'GPT') {
+    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M32 4 56 18v28L32 60 8 46V18Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
+      <path d="M32 4v8M32 52v8M8 18l7 4M56 18l-7 4M8 46l7-4M56 46l-7-4" stroke="${c}" stroke-width="1" opacity=".45"/>
+      <circle cx="32" cy="31" r="11" stroke="${c}" stroke-width="1.5" opacity=".6"/>
+      <circle cx="27.5" cy="31" r="2.6" fill="#edfffa"/><circle cx="36.5" cy="31" r="2.6" fill="#edfffa"/>
+      <path d="M28 38c2 2 6 2 8 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (type === 'Claude' || type === 'FakeClaude') {
+    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <g stroke="${c}" stroke-width="1.5" stroke-linecap="round" opacity=".55">
+        <path d="M32 4v8M32 52v8M4 32h8M52 32h8M12.2 12.2l5.6 5.6M46.2 46.2l5.6 5.6M51.8 12.2l-5.6 5.6M17.8 46.2l-5.6 5.6"/>
+      </g>
+      <circle cx="32" cy="32" r="17" fill="${soft}" stroke="${c}" stroke-width="2"/>
+      <circle cx="26.5" cy="31" r="2.8" fill="#fff4e8"/><circle cx="37.5" cy="31" r="2.8" fill="#fff4e8"/>
+      <path d="M26 38c3 3 9 3 12 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (type === 'Qwen') {
+    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <rect x="9" y="9" width="46" height="46" rx="14" fill="${soft}" stroke="${c}" stroke-width="2"/>
+      <path d="M9 25H4M60 25h-5M9 39H4M60 39h-5" stroke="${c}" stroke-width="1.2" opacity=".5"/>
+      <rect x="22" y="27" width="6" height="8" rx="2" fill="#eff6ff"/>
+      <rect x="36" y="27" width="6" height="8" rx="2" fill="#eff6ff"/>
+      <path d="M27 41h10" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M20 20h8M36 20h8" stroke="${c}" stroke-width="1" opacity=".35"/>
+    </svg>`;
+  }
+  if (type === 'DouBao') {
+    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M32 7c14 0 23 10 23 24 0 13-9 24-23 24S9 44 9 31 18 7 32 7Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
+      <path d="M14 16c-4-4-1-9 4-8M50 16c4-4 1-9-4-8" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+      <ellipse cx="25" cy="31" rx="3" ry="3.5" fill="#fff3f2"/>
+      <ellipse cx="39" cy="31" rx="3" ry="3.5" fill="#fff3f2"/>
+      <ellipse cx="18" cy="39" rx="4" ry="2.4" fill="${c}" opacity=".24"/>
+      <ellipse cx="46" cy="39" rx="4" ry="2.4" fill="${c}" opacity=".24"/>
+      <path d="M27 40c3 2 7 2 10 0" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M8 34c0-12 10-20 23-20 9 0 15 4 20 12l6-4-3 10 3 8-7-3c-4 9-12 14-21 14C16 51 8 44 8 34Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
+    <path d="M20 11c-2-4 2-7 6-6" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+    <circle cx="25" cy="31" r="2.8" fill="#f3edff"/>
+    <path d="M24 41c5 4 12 4 17 0" stroke="${c}" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M38 20c4 1 7 4 8 8" stroke="${c}" stroke-width="1.2" opacity=".35"/>
+  </svg>`;
+}
+
+/* ------------------------------ room art ------------------------------ */
+
+function roomProp(room) {
+  const stroke = '#86f0ce';
+
+  if (room === 0) {
+    return `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="${stroke}" stroke-width="1.2" opacity=".52">
+        <path d="M0 214h640" opacity=".45"/>
+        <path d="M40 66h178v10H40zM470 66h128v58H470zM482 78h104M482 90h82M482 102h94" opacity=".55"/>
+        <path d="M74 198v-52h130v52M88 146h102M104 186h116M104 198v24M220 186h116M220 198v24" opacity=".55"/>
+        <rect x="92" y="156" width="38" height="25" rx="2"/>
+        <path d="M198 156h20v25h-20zM434 180h112v30H434zM446 180v-30h88v30M462 150h56" opacity=".5"/>
+        <path d="M286 204v-38h74v38M294 166h58M300 190h40" opacity=".5"/>
+        <path d="M300 206h52v34h-52zM308 240v17M344 240v17M306 217h40" opacity=".44"/>
+        <path d="M478 120h20v20h-20zM520 126h20v14h-20z" opacity=".45"/>
+        <path d="M72 245h116v42H72zM202 245h82v42h-82zM432 245h130v42H432z" opacity=".2"/>
+        <path d="M0 302h640M0 326h640" opacity=".2"/>
+        <path d="M120 302v58M520 302v58M320 302v58" opacity=".12"/>
+      </g>
+      <g fill="${stroke}" opacity=".055">
+        <rect x="74" y="214" width="130" height="6"/>
+        <rect x="434" y="210" width="112" height="6"/>
+        <rect x="286" y="166" width="74" height="38"/>
+      </g>
+    </svg>`;
+  }
+
+  if (room === 1) {
+    return `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="${stroke}" stroke-width="1.2" opacity=".52">
+        <path d="M0 220h640" opacity=".4"/>
+        <path d="M32 54h166v86H32zM46 70h138M46 88h104M46 106h124M46 124h72" opacity=".42"/>
+        <path d="M392 112h178v156H392zM406 128h150v70H406z" opacity=".6"/>
+        <path d="M406 214h150v38H406zM430 128v-16h102v16M448 198h66v8h-66z" opacity=".5"/>
+        <path d="M418 128v70M486 128v70M530 128v70" opacity=".2"/>
+        <path d="M64 198h134v54H64zM78 210h106v10H78zM78 230h106v10H78z" opacity=".5"/>
+        <path d="M258 238h84v58h-84zM270 238v-20h60v20M270 254h60M270 270h46" opacity=".45"/>
+        <path d="M290 126h84v38h-84zM300 136h30v18h-30zM340 142h24" opacity=".4"/>
+        <path d="M0 306h640M0 332h640" opacity=".16"/>
+        <path d="M110 292v68M512 292v68" opacity=".1"/>
+      </g>
+      <g fill="${stroke}" opacity=".05">
+        <rect x="406" y="128" width="150" height="70"/>
+        <rect x="64" y="198" width="134" height="54"/>
+      </g>
+      <g fill="${stroke}" opacity=".55">
+        <circle cx="546" cy="150" r="2.5"/><circle cx="532" cy="150" r="2.5"/>
+      </g>
+    </svg>`;
+  }
+
+  if (room === 2) {
+    return `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="${stroke}" stroke-width="1.2" opacity=".5">
+        <path d="M0 150 640 150M0 360 640 360" opacity=".3"/>
+        <path d="M0 54 250 150M640 54 390 150M0 338 250 206M640 338 390 206" opacity=".35"/>
+        <path d="M250 150v56h140v-56M266 162v34h108v-34" opacity=".6"/>
+        <path d="M58 108h92v150H58zM76 124h56v118H76z" opacity=".55"/>
+        <path d="M490 108h92v150h-92zM508 124h56v118h-56z" opacity=".55"/>
+        <path d="M102 130h24v10h-24zM514 130h24v10h-24z" opacity=".45"/>
+        <path d="M264 98h112v20H264zM278 104h16M300 104h52" opacity=".35"/>
+        <path d="M308 206h24v46h-24zM296 252h48" opacity=".28"/>
+        <path d="M100 258h440M100 286h440" opacity=".14"/>
+        <path d="M320 0v54M296 12h48" opacity=".16"/>
+        <path d="M40 78v200M600 78v200" opacity=".12"/>
+      </g>
+      <g fill="${stroke}" opacity=".05">
+        <path d="M250 150h140v56H250z"/>
+        <path d="M58 108h92v150H58zM490 108h92v150h-92z"/>
+      </g>
+      <g fill="${stroke}" opacity=".55">
+        <path d="M58 258h92v3H58zM490 258h92v3h-92z"/>
+        <circle cx="96" cy="94" r="3"/><circle cx="544" cy="94" r="3"/>
+      </g>
+    </svg>`;
+  }
+
+  if (room === 3) {
+    return `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="${stroke}" stroke-width="1.2" opacity=".5">
+        <path d="M0 220h640" opacity=".4"/>
+        <path d="M46 88h94v184H46zM58 104h70v54H58zM58 170h70M58 190h70M58 210h70" opacity=".58"/>
+        <path d="M58 232h70v26H58z" opacity=".35"/>
+        <path d="M216 186h218v34H216zM230 220v70M420 220v70" opacity=".5"/>
+        <path d="M248 158h52v28h-52zM258 166h32v12h-32zM316 150h42v36h-42zM326 158h22v18h-22z" opacity=".45"/>
+        <path d="M490 116h96v156h-96zM504 132h68v48h-68zM504 194h68v20h-68z" opacity=".5"/>
+        <path d="M464 220h34v22h-34zM122 250h74v22h-74zM128 272v20M190 272v20" opacity=".35"/>
+        <path d="M312 52v28M298 80h28" opacity=".25"/>
+        <path d="M0 300h640M0 330h640" opacity=".15"/>
+      </g>
+      <g fill="${stroke}" opacity=".055">
+        <rect x="216" y="186" width="218" height="34"/>
+        <rect x="490" y="116" width="96" height="156"/>
+      </g>
+    </svg>`;
+  }
+
+  return `<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" fill="none">
+    <g stroke="${stroke}" stroke-width="1.2" opacity=".5">
+      <path d="M0 220h640" opacity=".4"/>
+      <path d="M54 94h130v198H54zM72 112h94v164H72z" opacity=".62"/>
+      <path d="M456 94h130v198H456zM474 112h94v164h-94z" opacity=".62"/>
+      <path d="M54 292h130M456 292h130" opacity=".3"/>
+      <path d="M72 216h94M474 216h94" opacity=".2"/>
+      <path d="M270 54h100v32H270zM282 64h76M282 74h44" opacity=".5"/>
+      <path d="M296 126h48v48h-48zM304 134h32v32h-32z" opacity=".28"/>
+      <path d="M248 268h144v44H248zM260 280h120M260 292h88" opacity=".3"/>
+      <path d="M0 308h640M0 334h640" opacity=".16"/>
+      <path d="M198 292h244M298 308v42M342 308v42" opacity=".14"/>
+    </g>
+    <g fill="${stroke}" opacity=".05">
+      <rect x="54" y="94" width="130" height="198"/>
+      <rect x="456" y="94" width="130" height="198"/>
+    </g>
+    <g fill="${stroke}" opacity=".55" font-family="monospace" font-size="9" letter-spacing="3">
+      <text x="102" y="104" text-anchor="middle">L</text>
+      <text x="538" y="104" text-anchor="middle">R</text>
+      <text x="320" y="116" text-anchor="middle" font-size="8">VENT</text>
+    </g>
+  </svg>`;
+}
+
+/* ------------------------------ engine ------------------------------ */
+
+let backend;
+let cached;
+let briefing = true;
+const commands = ['ToggleLeftDoor','ToggleRightDoor','ToggleLeftDetect','ToggleRightDetect',
+                  'OpenCamera','CloseCamera','SelectCamera','ApplyBasin'];
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const engine = {
+  snapshot(){ return cached ??= backend.snapshot(); },
+  get state(){ return briefing ? 'Idle' : this.snapshot().state; },
+  get paused(){ return this.snapshot().paused; },
+  set paused(value){ backend.pause(value); cached=null; },
+  get cameraOpen(){ return this.snapshot().cameraOpen; },
+  get currentCamera(){ return this.snapshot().currentCamera; },
+  get night(){ return this.snapshot().night; },
+  get nightElapsed(){ return this.snapshot().nightElapsed; },
+  canPause(){ return ['Playing','PowerOutage','Jumpscare'].includes(this.state); },
+  startNight(night){ backend.start(night,newSeed()); cached=null; briefing=false; },
+  startCustomNight(settings){
+    if(!backend.custom(settings,newSeed()))return false;
+    cached=null; briefing=false; return true;
+  },
+  handleCommand(type, room=-1){ backend.command(commands.indexOf(type),room); cached=null; },
+  update(dt){ backend.tick(dt); cached=null; }
+};
+
+class Sound {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.muted = false;
+    this.humOn = false;
+    this.humNodes = null;
+  }
+
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    try {
+      this.ctx = new Context();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : .5;
+      this.master.connect(this.ctx.destination);
+    } catch (e) {
+      this.ctx = null;
+    }
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.master && this.ctx) {
+      this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.master.gain.linearRampToValueAtTime(muted ? 0 : .5, this.ctx.currentTime + .08);
+    }
+  }
+
+  tone(freq, duration, { type = 'sine', volume = .04, slide = 0, delay = 0 } = {}) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(24, freq + slide), t0 + duration);
+    gain.gain.setValueAtTime(.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(volume, t0 + .01);
+    gain.gain.exponentialRampToValueAtTime(.0001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + duration + .05);
+  }
+
+  noise(duration = .12, volume = .06, cutoff = 1400) {
+    if (!this.ctx || this.muted) return;
+    const length = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    const src = this.ctx.createBufferSource();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    filter.type = 'lowpass';
+    filter.frequency.value = cutoff;
+    gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.0001, this.ctx.currentTime + duration);
+    src.buffer = buffer;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start();
+  }
+
+  play(name) {
+    if (!this.ctx) return;
+    if (name === 'click') this.tone(330, .05, { type: 'triangle', volume: .028, slide: 80 });
+    if (name === 'door') {
+      this.tone(88, .18, { type: 'sine', volume: .06, slide: -22 });
+      this.noise(.1, .035, 500);
+    }
+    if (name === 'detect') {
+      this.tone(780, .05, { type: 'square', volume: .012 });
+      this.tone(1040, .05, { type: 'square', volume: .009, delay: .06 });
+    }
+    if (name === 'camera') this.noise(.16, .035, 2400);
+    if (name === 'alert') {
+      this.tone(660, .09, { type: 'triangle', volume: .035, delay: .02 });
+      this.tone(830, .12, { type: 'triangle', volume: .032, delay: .13 });
+    }
+    if (name === 'good') {
+      this.tone(523, .12, { type: 'sine', volume: .03 });
+      this.tone(784, .18, { type: 'sine', volume: .028, delay: .09 });
+    }
+    if (name === 'alarm') {
+      this.tone(220, .22, { type: 'sawtooth', volume: .025 });
+      this.tone(196, .25, { type: 'sawtooth', volume: .022, delay: .24 });
+    }
+    if (name === 'jumpscare') {
+      this.tone(420, .28, { type: 'sawtooth', volume: .045, slide: -340 });
+      this.tone(1040, .12, { type: 'square', volume: .015, delay: .04 });
+      this.noise(.35, .06, 900);
+    }
+    if (name === 'win') {
+      [523, 659, 784, 1046].forEach((f, i) => this.tone(f, .28, { type: 'sine', volume: .03, delay: i * .12 }));
+    }
+    if (name === 'lose') {
+      this.tone(320, .35, { type: 'triangle', volume: .035, slide: -160 });
+      this.tone(180, .5, { type: 'sine', volume: .03, delay: .2, slide: -60 });
+    }
+    if (name === 'thud') this.tone(58, .14, { type: 'sine', volume: .045, slide: -12 });
+  }
+
+  setHum(on) {
+    if (on === this.humOn) return;
+    this.humOn = on;
+    if (!this.ctx) return;
+
+    if (on) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 116;
+      gain.gain.value = .0001;
+      gain.gain.exponentialRampToValueAtTime(.014, this.ctx.currentTime + .8);
+      lfo.frequency.value = 4.2;
+      lfoGain.gain.value = 4;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start();
+      lfo.start();
+      this.humNodes = { osc, gain, lfo };
+    } else if (this.humNodes) {
+      const { osc, gain, lfo } = this.humNodes;
+      const now = this.ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(.0001, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + .25);
+      osc.stop(now + .3);
+      lfo.stop(now + .3);
+      this.humNodes = null;
+    }
+  }
+}
+
+/* ------------------------------ UI ------------------------------ */
+
+const $ = id => document.getElementById(id);
+
+const sound = new Sound();
+
+const ui = {
+  selectedNight: 1,
+  selectedMode: 'level',
+  lastState: 'Idle',
+  endShown: false,
+  feedSig: '',
+  feedRoom: -1,
+  logVersion: 0,
+  renderedLog: -1,
+  logs: [],
+  lastNoiseLog: -1,
+  prevLeftDoorAI: false,
+  prevRightDoorAI: false,
+  lastFrame: 0,
+  lastRender: 0,
+  lastDoorToggle: { left: 0, right: 0 },
+  toastTimer: 0,
+  lossTimer: 0,
+  pendingFx: false,
+  helpOpen: false,
+  helpReturnFocus: null
+};
+
+const refs = {
+  startOverlay: $('startOverlay'),
+  pauseBtn: $('pauseBtn'),
+  pauseDialog: $('pauseDialog'),
+  pauseSummary: $('pauseSummary'),
+  resumeBtn: $('resumeBtn'),
+  saveBtn: $('saveBtn'),
+  loadBtn: $('loadBtn'),
+  saveExitBtn: $('saveExitBtn'),
+  saveStatus: $('saveStatus'),
+  savedNight: $('savedNight'),
+  savedNightInfo: $('savedNightInfo'),
+  continueBtn: $('continueBtn'),
+  endOverlay: $('endOverlay'),
+  levelModeTab: $('levelModeTab'),
+  customModeTab: $('customModeTab'),
+  levelModePanel: $('levelModePanel'),
+  customModePanel: $('customModePanel'),
+  startShell: document.querySelector('.start-shell'),
+  startCustomBtn: $('startCustomBtn'),
+  customLock: $('customLock'),
+  customSettings: $('customSettings'),
+  customAiGrid: $('customAiGrid'),
+  customPower: $('customPower'),
+  customDrain: $('customDrain'),
+  unlockCode: $('unlockCode'),
+  unlockBtn: $('unlockBtn'),
+  unlockStatus: $('unlockStatus'),
+  customTabHint: $('customTabHint'),
+  startKeys: document.querySelector('.start-keys'),
+  startRoster: $('startRoster'),
+  startBtn: $('startBtn'),
+  retryBtn: $('retryBtn'),
+  backBtn: $('backBtn'),
+  endMark: $('endMark'),
+  endKicker: $('endKicker'),
+  endTitle: $('endTitle'),
+  endCopy: $('endCopy'),
+  endTime: $('endTime'),
+  endPower: $('endPower'),
+  endNight: $('endNight'),
+  endNote: $('endNote'),
+  fxLayer: $('fxLayer'),
+  fxFace: $('fxFace'),
+  fxWord: $('fxWord'),
+  fxCaption: $('fxCaption'),
+  lossOverlay: $('lossOverlay'),
+  lossSpeech: $('lossSpeech'),
+  lossSkip: $('lossSkip'),
+  helpOverlay: $('helpOverlay'),
+  helpClose: $('helpClose'),
+  helpButtons: document.querySelectorAll('#helpBtn, [data-help-open]'),
+  nightNum: $('nightNum'),
+  shiftState: $('shiftState'),
+  clockTime: $('clockTime'),
+  clockSuffix: $('clockSuffix'),
+  clockHours: $('clockHours'),
+  shiftProgress: $('shiftProgress'),
+  statusPill: $('statusPill'),
+  soundBtn: $('soundBtn'),
+  viewLabel: $('viewLabel'),
+  cameraChip: $('cameraChip'),
+  humChip: $('humChip'),
+  officeScene: $('officeScene'),
+  cameraView: $('cameraView'),
+  feed: $('feed'),
+  feedProp: $('feedProp'),
+  feedActors: $('feedActors'),
+  feedCamNo: $('feedCamNo'),
+  feedRoomName: $('feedRoomName'),
+  feedTime: $('feedTime'),
+  feedSignal: $('feedSignal'),
+  feedOccupancy: $('feedOccupancy'),
+  camSelect: $('camSelect'),
+  camClose: $('camClose'),
+  cameraToggle: $('cameraToggle'),
+  cameraToggleText: $('cameraToggleText'),
+  basinPrompt: $('basinPrompt'),
+  basinBtn: $('basinBtn'),
+  signalBanner: $('signalBanner'),
+  signalTitle: $('signalTitle'),
+  signalText: $('signalText'),
+  signalTimer: $('signalTimer'),
+  toast: $('toast'),
+  riceState: $('riceState'),
+  officeHint: $('officeHint'),
+  footMode: $('footMode'),
+  footHint: $('footHint'),
+  leftDoorCard: $('leftDoorCard'),
+  rightDoorCard: $('rightDoorCard'),
+  leftDoorState: $('leftDoorState'),
+  rightDoorState: $('rightDoorState'),
+  leftArmFill: $('leftArmFill'),
+  rightArmFill: $('rightArmFill'),
+  leftHold: $('leftHold'),
+  rightHold: $('rightHold'),
+  leftHoldFill: $('leftHoldFill'),
+  rightHoldFill: $('rightHoldFill'),
+  leftHoldText: $('leftHoldText'),
+  rightHoldText: $('rightHoldText'),
+  leftDoorBtn: $('leftDoorBtn'),
+  rightDoorBtn: $('rightDoorBtn'),
+  leftDetectBtn: $('leftDetectBtn'),
+  rightDetectBtn: $('rightDetectBtn'),
+  leftDetectState: $('leftDetectState'),
+  rightDetectState: $('rightDetectState'),
+  leftSensor: $('leftSensor'),
+  rightSensor: $('rightSensor'),
+  leftDoorAlert: $('leftDoorAlert'),
+  rightDoorAlert: $('rightDoorAlert'),
+  leftDoorLamp: $('leftDoorLamp'),
+  rightDoorLamp: $('rightDoorLamp'),
+  leftDoorEyes: $('leftDoorEyes'),
+  rightDoorEyes: $('rightDoorEyes'),
+  leftMiniShutter: $('leftMiniShutter'),
+  rightMiniShutter: $('rightMiniShutter'),
+  rosterList: $('rosterList'),
+  rosterCount: $('rosterCount'),
+  rosterNote: $('rosterNote'),
+  powerValue: $('powerValue'),
+  powerFill: $('powerFill'),
+  powerTrack: $('powerTrack'),
+  tokenBlock: document.querySelector('.token-block'),
+  drainRate: $('drainRate'),
+  powerEta: $('powerEta'),
+  eventLog: $('eventLog'),
+  shiftMeter: $('shiftMeter'),
+  shiftMeterFill: $('shiftMeterFill'),
+  defenseMeter: $('defenseMeter'),
+  defenseDots: $('defenseDots')
+};
+
+/* ------------------------------ formatting helpers ------------------------------ */
+
+// Only touch the DOM when a value actually changed. This keeps the 10 fps
+// render pass from invalidating style/layout on every tick.
+function setText(el, value) {
+  if (el && el.textContent !== value) el.textContent = value;
+}
+
+function setWidth(el, percent) {
+  if (!el) return;
+  const value = `${percent}%`;
+  if (el.style.width !== value) el.style.width = value;
+}
+
+function formatClock(elapsed) {
+  const total = Math.max(0, Math.min(elapsed, SHIFT_DURATION));
+  const hour = Math.floor(total / 60);
+  const minutes = Math.floor(total % 60);
+  const seconds = Math.floor(total % 60);
+  const displayHour = hour === 0 ? 12 : hour;
+  return {
+    hour,
+    minutes,
+    seconds,
+    displayHour,
+    time: `${displayHour}:${String(minutes).padStart(2, '0')}`,
+    padded: `${String(displayHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+    feed: `${String(displayHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`,
+    suffix: 'AM',
+    hoursLeft: Math.max(0, 6 - hour)
+  };
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function roomName(id) {
+  return ROOMS[id] ? ROOMS[id].name : '未知区域';
+}
+
+function routeLabel(route) {
+  return route === 'left' ? '左门' : route === 'right' ? '右门' : '管道';
+}
+
+function isVisibleAi(a, snap) {
+  if (a.type !== 'DeepSeek') return true;
+  return snap.deepSeekHumming;
+}
+
+/* ------------------------------ build static bits ------------------------------ */
+
+function buildStaticUI() {
+  refs.camSelect.innerHTML = ROOMS.map((room, i) => `
+    <button class="cam-btn" type="button" data-cam="${i}" aria-pressed="false">
+      <b>${room.code}</b><small>${room.short}</small>
+    </button>
+  `).join('') + `
+    <button class="cam-close" id="camClose" type="button" aria-label="关闭监控">
+      <span>关闭</span><kbd>C</kbd>
+    </button>
+  `;
+  refs.camClose = document.getElementById('camClose');
+
+  refs.rosterList.innerHTML = ROSTER.map((a, i) => `
+    <li class="roster-item" data-id="${i}" data-type="${a.type}">
+      <span class="roster-avatar">${avatarSvg(a.type)}</span>
+      <span class="roster-name">${a.name}</span>
+      <span class="roster-side">${a.routeLabel}</span>
+    </li>
+  `).join('');
+
+  refs.startRoster.innerHTML = ROSTER.map((a, i) => `
+    <div class="start-ai" data-ai="${i}">
+      ${avatarSvg(a.type)}
+      <div><span>${a.short}</span><small>${a.routeLabel} · ${a.tagline}</small></div>
+    </div>
+  `).join('');
+}
+
+/* ------------------------------ log / toast ------------------------------ */
+
+function addLog(text, tone = '') {
+  const clock = formatClock(engine.nightElapsed);
+  ui.logs.unshift({ text, tone, time: clock.time });
+  if (ui.logs.length > 24) ui.logs.length = 24;
+  ui.logVersion++;
+}
+
+function renderLog() {
+  if (ui.renderedLog === ui.logVersion) return;
+  ui.renderedLog = ui.logVersion;
+  refs.eventLog.innerHTML = ui.logs.slice(0, 5).map(item => `
+    <li class="log-item ${item.tone || ''}">
+      <time>${item.time}</time><i></i><span>${item.text}</span>
+    </li>
+  `).join('');
+}
+
+let toastTimer = 0;
+
+function toast(text) {
+  refs.toast.textContent = text;
+  refs.toast.classList.add('is-visible');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => refs.toast.classList.remove('is-visible'), 2400);
+}
+
+/* ------------------------------ nights / start ------------------------------ */
+
+function setSelectedNight(night) {
+  ui.selectedNight = Math.max(1, Math.min(5, night));
+  refs.startRoster.querySelectorAll('.start-ai').forEach(el => {
+    el.classList.toggle('is-off', Number(el.dataset.ai) >= ui.selectedNight);
+  });
+}
+
+const PROGRESS_KEY = 'protectYourToken.progress.v1';
+function slotKey(){return 'protectYourToken.1.05.' + ui.selectedMode;}
+function readSavedNight(){
+  let raw;
+  try {
+    raw=localStorage.getItem(slotKey());
+    if(!raw)return {message:''};
+    const data=JSON.parse(raw);
+    if(data.chapter>=1 && data.chapter<=5 && Number.isInteger(data.chapter) && ui.selectedMode==='level')
+      return data.chapter===5 ? {message:'剧情已全部通关'} : {data,message:'第 '+(data.chapter+1)+' 夜'};
+    if(typeof data.save==='string' && data.save.startsWith('SAVEGAME_V3\n') &&
+       Number.isFinite(data.power) && Number.isFinite(data.nightElapsed))
+      return {data,message:nightSummary(data)};
+  } catch { return {message:'无法读取本模式存档。'}; }
+  return {message:'存档格式无效。'};
+}
+function nightSummary(data){
+  const mode=data.customMode?'自定义夜':'第 '+data.night+' 夜';
+  return mode+' · '+formatClock(data.nightElapsed).time+' AM · '+data.power.toFixed(1)+' token';
+}
+
+function updateSaveButtons(saved = readSavedNight()) {
+  refs.savedNight.hidden = !saved.message;
+  refs.continueBtn.hidden = !saved.data;
+  refs.loadBtn.disabled = !saved.data;
+  setText(refs.savedNightInfo, saved.data ? `上次保存 · ${saved.message}` : saved.message);
+}
+
+function showSaveStatus(message, error = false) {
+  setText(refs.saveStatus, message);
+  refs.saveStatus.dataset.error = String(error);
+}
+
+function setPaused(paused) {
+  if (paused && (!engine.canPause() || ui.helpOpen)) return;
+  engine.paused = paused;
+  ui.lastFrame = performance.now();
+  if (paused) {
+    sound.setHum(false);
+    setText(refs.pauseSummary, nightSummary(engine.snapshot()));
+    const saved = readSavedNight();
+    updateSaveButtons(saved);
+    showSaveStatus(saved.data ? `上次保存 · ${saved.message}` :
+      saved.message || '进度保存在当前浏览器。');
+    if (!refs.pauseDialog.open) refs.pauseDialog.showModal();
+  } else if (refs.pauseDialog.open) {
+    refs.pauseDialog.close();
+  }
+  render();
+}
+
+function saveCurrentNight(exitToBriefing = false) {
+  const {night,nightElapsed,power,customMode}=engine.snapshot();
+  const data={night,nightElapsed,power,customMode,save:backend.save()};
+  try {
+    localStorage.setItem(slotKey(), JSON.stringify(data));
+  } catch {
+    showSaveStatus('保存失败，请检查浏览器的本地存储权限。', true);
+    return;
+  }
+  updateSaveButtons();
+  showSaveStatus(`已保存 · ${nightSummary(data)}`);
+  if (exitToBriefing) openBriefing();
+}
+
+function loadSavedNight() {
+  const saved = readSavedNight();
+  if(saved.data?.chapter){ startNight(saved.data.chapter+1); return; }
+  if (!saved.data || !backend.load(saved.data.save)) {
+    if(saved.data)saved.message="存档校验失败";
+    updateSaveButtons(saved);
+    if (refs.pauseDialog.open) showSaveStatus(saved.message || '没有可读取的存档。', true);
+    return;
+  }
+  sound.init();
+  cached=null; briefing=false;
+  setMode(engine.snapshot().customMode ? 'custom' : 'level');
+  setSelectedNight(engine.night);
+  resetRunUI();
+  const snap = engine.snapshot();
+  ui.prevLeftDoorAI = snap.leftDoorAI;
+  ui.prevRightDoorAI = snap.rightDoorAI;
+  addLog('已恢复存档，等待继续值守', 'good');
+  setPaused(true);
+  showSaveStatus('已读取存档。点击继续游戏后，计时才会恢复。');
+}
+
+function isCustomUnlocked() {
+  return engine.snapshot().customModeUnlocked;
+}
+function unlockCustom() {
+  const code = refs.unlockCode.value.trim();
+  if (!backend.unlock(code)) { toast('解锁码不正确'); refs.unlockCode.focus(); return false; }
+  try { localStorage.setItem(PROGRESS_KEY, '1'); } catch { /* The unlock still applies for this session. */ }
+  cached=null; updateUnlockUI();
+  refs.unlockCode.value = '';
+  toast('自定义模式已解锁');
+  return true;
+}
+function updateUnlockUI() {
+  const unlocked = isCustomUnlocked();
+  refs.customLock.hidden = unlocked;
+  refs.customSettings.setAttribute('aria-disabled', String(!unlocked));
+  refs.startCustomBtn.disabled = !unlocked;
+  refs.unlockStatus.textContent = unlocked ? '✓ 已解锁' : '🔒 尚未解锁';
+  refs.customTabHint.textContent = unlocked ? '自选 AI、速度与 token' : '通过关卡 5 解锁或输入解锁码';
+}
+function setMode(mode) {
+  ui.selectedMode = mode;
+  const custom = mode === 'custom';
+  refs.levelModeTab.classList.toggle('is-selected', !custom);
+  refs.customModeTab.classList.toggle('is-selected', custom);
+  refs.levelModeTab.setAttribute('aria-selected', String(!custom));
+  refs.customModeTab.setAttribute('aria-selected', String(custom));
+  refs.levelModePanel.hidden = custom;
+  refs.customModePanel.hidden = !custom;
+  refs.startShell.classList.toggle('is-custom', custom);
+  refs.startBtn.disabled = custom;
+  refs.startKeys.hidden = custom;
+  if (custom) updateUnlockUI();
+  updateSaveButtons();
+}
+function buildCustomSettings() {
+  refs.customAiGrid.innerHTML = ROSTER.map((ai, i) => `
+    <label class="custom-ai"><input type="checkbox" data-custom-enabled="${i}" checked><b>${ai.short}</b></label>
+    <div class="custom-setting"><label for="customSpeed${i}">速度 ×</label><input id="customSpeed${i}" data-custom-speed="${i}" type="number" min="0.1" max="10" step="0.1" value="1"><small>休息秒数</small><input data-custom-rest="${i}" type="number" min="0" max="300" step="1" value="0"></div>
+  `).join('');
+}
+function readCustomSettings() {
+  const ai = ROSTER.map((_, i) => ({
+    enabled: refs.customAiGrid.querySelector(`[data-custom-enabled="${i}"]`).checked,
+    moveSpeed: refs.customAiGrid.querySelector(`[data-custom-speed="${i}"]`).valueAsNumber,
+    restSeconds: refs.customAiGrid.querySelector(`[data-custom-rest="${i}"]`).valueAsNumber
+  }));
+  return { ai, totalPower:refs.customPower.valueAsNumber, drainMultiplier:refs.customDrain.valueAsNumber, cameraDrain:document.getElementById("customCameraDrain").valueAsNumber };
+}
+
+function resetRunUI() {
+  ui.logs = [];
+  ui.renderedLog = -1;
+  ui.logVersion++;
+  ui.lastState = engine.state;
+  ui.endShown = false;
+  ui.feedSig = '';
+  ui.feedRoom = -1;
+  ui.prevLeftDoorAI = false;
+  ui.prevRightDoorAI = false;
+  ui.lastNoiseLog = -1;
+  ui.pendingFx = false;
+  ui.lastFrame = performance.now();
+  ui.lastDoorToggle = { left: -Infinity, right: -Infinity };
+  refs.endOverlay.classList.add('is-hidden');
+  refs.endOverlay.classList.remove('is-loss');
+  refs.startOverlay.classList.add('is-hidden');
+  hideFx();
+  hideLossSequence();
+}
+
+function startNight(night = 1) {
+  sound.init();
+  sound.play('click');
+  engine.startNight(night);
+  setMode('level');
+  setSelectedNight(engine.night);
+  resetRunUI();
+  addLog(`值守开始 · 夜 ${engine.night}`, 'good');
+  addLog(engine.night === 5 ? 'DeepSeek 已加入值班名单' : '防御系统自检完成', '');
+  render(true);
+  window.setTimeout(() => {
+    if (engine.state === 'Playing' && !engine.paused) toast('12:00 AM · 用户已入睡');
+  }, 500);
+}
+
+function startCustomNight() {
+  if (!isCustomUnlocked()) { toast('請先解鎖自定義模式'); return; }
+  const settings = readCustomSettings();
+  sound.init(); sound.play('click');
+  if (!engine.startCustomNight(settings)) { toast('设置不合法，请检查参数'); return; }
+  resetRunUI();
+  addLog('值守开始 · 自定义模式', 'good');
+  addLog(`上场 AI：${settings.ai.filter(a => a.enabled).length} 个 · 消耗倍率 ${settings.drainMultiplier}×`, '');
+  render(true);
+  window.setTimeout(() => { if (engine.state === 'Playing' && !engine.paused) toast('12:00 AM · 用户已入睡'); }, 500);
+}
+
+function afterNight(){
+  const s=engine.snapshot();
+  if(s.customMode || (s.state==='Victory' && s.night===5)){openBriefing();return;}
+  startNight(s.state==='Victory'?s.night+1:s.night);
+}
+function openBriefing() {
+  sound.play('click');
+  hideFx();
+  hideLossSequence();
+  sound.setHum(false);
+  engine.paused = false;
+  briefing = true;
+  if (refs.pauseDialog.open) refs.pauseDialog.close();
+  refs.endOverlay.classList.add('is-hidden');
+  refs.startOverlay.classList.remove('is-hidden');
+  updateSaveButtons();
+  (refs.continueBtn.hidden ? refs.levelModeTab : refs.continueBtn).focus();
+  ui.lastState = 'Idle';
+  ui.endShown = false;
+  renderClock();
+}
+
+function hideLossSequence() {
+  window.clearTimeout(ui.lossTimer);
+  ui.lossTimer = 0;
+  refs.lossOverlay.classList.remove('is-playing');
+  refs.lossOverlay.classList.add('is-hidden');
+}
+
+function finishLoss() {
+  if (ui.endShown) return;
+  window.clearTimeout(ui.lossTimer);
+  ui.lossTimer = 0;
+  refs.lossOverlay.classList.remove('is-playing');
+  refs.lossOverlay.classList.add('is-hidden');
+  showEnd(false);
+}
+
+function showLossSequence() {
+  if (ui.endShown) return;
+  window.clearTimeout(ui.lossTimer);
+  refs.lossOverlay.classList.remove('is-playing');
+  refs.lossOverlay.classList.add('is-hidden');
+  void refs.lossOverlay.offsetWidth;
+  refs.lossOverlay.classList.remove('is-hidden');
+  void refs.lossOverlay.offsetWidth;
+  refs.lossOverlay.classList.add('is-playing');
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ui.lossTimer = window.setTimeout(finishLoss, reduced ? LOSS_SEQUENCE_REDUCED_MS : LOSS_SEQUENCE_MS);
+  sound.play('alert');
+  refs.lossSkip.focus({ preventScroll: true });
+}
+
+function showEnd(victory) {
+  if (ui.endShown) return;
+  hideLossSequence();
+  ui.endShown = true;
+  sound.setHum(false);
+  const snap = engine.snapshot();
+  const clock = formatClock(snap.nightElapsed);
+  const defeated = snap.intruderId >= 0 ? ROSTER[snap.intruderId] : null;
+
+  if(victory && !snap.customMode){
+    try{localStorage.setItem(slotKey(),JSON.stringify({chapter:snap.night}));}catch{toast('章节保存失败');}
+  }
+  if (victory && snap.night === 5 && !snap.customMode) {
+    try { localStorage.setItem(PROGRESS_KEY, '1'); } catch { /* Continue with session-only unlock. */ }
+    updateUnlockUI();
+  }
+
+  refs.endOverlay.classList.toggle('is-loss', !victory);
+  refs.endKicker.textContent = victory ? 'SHIFT COMPLETE · 06:00 AM' : 'SHIFT FAILED · TOKEN LOST';
+  refs.endTitle.textContent = victory ? '早上好，token 还在。' : '大白饭被吃光了。';
+  refs.endCopy.textContent = victory
+    ? '用户醒来，发现预留 token 一分不少。你守住了这个晚上。'
+    : `${defeated ? defeated.name : '某个 AI'} 冲进了房间。用户醒来，只看见一只空碗。`;
+  refs.endTime.textContent = victory ? '06:00' : clock.time;
+  refs.endPower.textContent = snap.power.toFixed(1);
+  refs.endNight.textContent = `NIGHT ${pad2(snap.night)}`;
+  refs.endNote.textContent = victory
+    ? (snap.night < 5 ? '下一夜，会有新的 AI 加入。' : '全员到齐的夜晚，你守住了。')
+    : (snap.night < 5 ? '下一夜，它们会来得更早。' : '第五夜还没结束，再试一次。');
+  refs.endOverlay.classList.remove('is-hidden');
+  sound.play(victory ? 'win' : 'lose');
+  refs.retryBtn.querySelector('span').textContent=snap.customMode || (victory && snap.night===5)?'返回菜单':victory?'进入下一夜':'重试本夜';
+  refs.retryBtn.focus({ preventScroll: true });
+}
+
+/* ------------------------------ FX ------------------------------ */
+
+function showFx() {
+  const snap = engine.snapshot();
+  const id = snap.intruderId >= 0 ? snap.intruderId : 0;
+  const actor = ROSTER[id];
+  if (!actor) return;
+  refs.fxFace.innerHTML = avatarSvg(actor.type);
+  refs.fxWord.textContent = actor.type === 'DeepSeek' ? '哼着歌，开饭——'
+    : actor.type === 'DouBao' ? '咚咚咚，开饭——'
+    : actor.type === 'GPT' ? 'token，归我了——'
+    : '啊呜——';
+  refs.fxCaption.textContent = actor.route === 'vent'
+    ? '它从管道里钻出来，直奔大白饭。'
+    : `它从${actor.routeLabel}冲进来，直奔大白饭。`;
+  refs.fxLayer.dataset.route = actor.route;
+  refs.fxLayer.classList.remove('is-active');
+  void refs.fxLayer.offsetWidth;
+  refs.fxLayer.classList.add('is-active');
+  sound.play('jumpscare');
+}
+
+function hideFx() {
+  refs.fxLayer.classList.remove('is-active');
+  refs.fxFace.innerHTML = '';
+}
+
+/* ------------------------------ event consumption ------------------------------ */
+
+function consumeEvents() {
+  const events = backend.events();
+
+  for (const event of events) {
+    switch (event.type) {
+      case 'HourChanged': {
+        const clock = formatClock(engine.nightElapsed);
+        addLog(`时钟推进到 ${clock.time} AM`, 'good');
+        toast(`${clock.time} AM · 还剩 ${clock.hoursLeft} 小时`);
+        sound.play('click');
+        break;
+      }
+      case 'PowerOut':
+        addLog('TOKEN 耗尽 · 防御系统全部离线', 'danger');
+        toast('TOKEN 耗尽，门和监控都动不了了');
+        sound.play('alarm');
+        break;
+      case 'JumpscareTriggered':
+        addLog('入侵警报 · 大白饭失守', 'danger');
+        toast('它冲进来了');
+        break;
+      case 'Victory':
+        addLog('06:00 AM · 值守完成', 'good');
+        toast('早上 6 点，用户醒了');
+        break;
+      case 'DoorSound':
+        addLog(event.room === 0 ? '左门拦截系统切换' : '右门拦截系统切换', '');
+        sound.play('door');
+        break;
+      case 'CameraNoise':
+        addLog('监控信号接入', '');
+        sound.play('camera');
+        break;
+      case 'Noise': {
+        const now = engine.nightElapsed;
+        if (now - ui.lastNoiseLog > 5) {
+          ui.lastNoiseLog = now;
+          addLog('左门方向传来急促的脚步声', 'warn');
+          sound.play('thud');
+        }
+        break;
+      }
+      case 'DeepSeekHumming':
+        addLog('检测到 DeepSeek 的哼唱信号', 'warn');
+        toast('哼唱信号！打开监控找 DeepSeek');
+        sound.play('alert');
+        break;
+      case 'DeepSeekCrawling':
+        addLog('DeepSeek 钻进了管道 · 无法拦截', 'danger');
+        toast('管道里有动静，门挡不住它');
+        sound.play('alarm');
+        break;
+      case 'DeepSeekNeutralized':
+        addLog('铁盆已扣上 · DeepSeek 暂时安静', 'good');
+        toast('铁盆生效，但它还会再哼');
+        sound.play('good');
+        break;
+      default:
+        break;
+    }
+  }
+
+}
+
+/* ------------------------------ render: clock & status ------------------------------ */
+
+function renderClock(snap = engine.snapshot()) {
+  const clock = formatClock(snap.nightElapsed);
+  setText(refs.nightNum, pad2(snap.night));
+  setText(refs.clockTime, clock.time);
+  setText(refs.clockSuffix, clock.suffix);
+  setText(refs.clockHours, `还剩 ${clock.hoursLeft} 小时`);
+  setWidth(refs.shiftProgress, Math.min(100, snap.nightElapsed / SHIFT_DURATION * 100));
+
+  const stateLabels = {
+    Idle: '待命',
+    Playing: '值守中',
+    PowerOutage: '防御离线',
+    Jumpscare: '警报',
+    GameOver: '值守失败',
+    Victory: '值守完成'
+  };
+  setText(refs.shiftState, engine.paused ? '已暂停' : stateLabels[snap.state] || '待命');
+  refs.pauseBtn.disabled = !engine.canPause() || ui.helpOpen;
+
+  let pillClass = 'status-pill';
+  let pillText = '防御在线';
+  if (snap.state === 'PowerOutage') { pillClass += ' is-danger'; pillText = '防御离线'; }
+  else if (snap.state === 'Jumpscare' || snap.state === 'GameOver') { pillClass += ' is-danger'; pillText = '入侵警报'; }
+  else if (snap.state === 'Victory') { pillClass += ' is-warn'; pillText = '值守完成'; }
+  else if (snap.state === 'Idle') { pillText = '系统待命'; }
+  else if (snap.deepSeekHumming || snap.deepSeekCrawling) { pillClass += ' is-warn'; pillText = '异常信号'; }
+  if (refs.statusPill.className !== pillClass) refs.statusPill.className = pillClass;
+  setText(refs.statusPill.querySelector('span'), pillText);
+}
+
+/* ------------------------------ render: doors ------------------------------ */
+
+function renderDoor(side, snap) {
+  const isLeft = side === 'left';
+  const closed = isLeft ? snap.leftDoorClosed : snap.rightDoorClosed;
+  const detect = isLeft ? snap.leftDetectOn : snap.rightDetectOn;
+  const atDoor = isLeft ? snap.leftDoorAI : snap.rightDoorAI;
+  const card = isLeft ? refs.leftDoorCard : refs.rightDoorCard;
+  const stateEl = isLeft ? refs.leftDoorState : refs.rightDoorState;
+  const armFill = isLeft ? refs.leftArmFill : refs.rightArmFill;
+  const doorBtn = isLeft ? refs.leftDoorBtn : refs.rightDoorBtn;
+  const detectBtn = isLeft ? refs.leftDetectBtn : refs.rightDetectBtn;
+  const detectState = isLeft ? refs.leftDetectState : refs.rightDetectState;
+  const sensor = isLeft ? refs.leftSensor : refs.rightSensor;
+  const alertEl = isLeft ? refs.leftDoorAlert : refs.rightDoorAlert;
+  const lamp = isLeft ? refs.leftDoorLamp : refs.rightDoorLamp;
+  const eyes = isLeft ? refs.leftDoorEyes : refs.rightDoorEyes;
+  const active = snap.state === 'Playing';
+
+  card.classList.toggle('is-closed', closed);
+  card.classList.toggle('is-armed', closed);
+  card.classList.toggle('is-alert', atDoor);
+
+  const doorLabel = snap.state === 'PowerOutage' ? '离线'
+    : closed ? '已封锁' : '未封锁';
+  setText(stateEl, doorLabel);
+
+  setWidth(armFill,closed ? 100 : 0);
+  setText(doorBtn.querySelector('span'), snap.state === 'PowerOutage'
+    ? '系统离线'
+    : closed ? `解除${isLeft ? '左' : '右'}门` : `封锁${isLeft ? '左' : '右'}门`);
+  doorBtn.disabled = !active;
+  detectBtn.disabled = !active;
+  detectBtn.setAttribute('aria-pressed', detect ? 'true' : 'false');
+  setText(detectState, detect ? 'ON' : 'OFF');
+
+  setText(sensor, snap.state === 'PowerOutage' ? 'OFFLINE' : detect ? (atDoor ? 'ALERT' : 'SCANNING') : '无信号');
+  const sensorClass = `sensor-state${atDoor ? ' alert' : detect ? ' on' : ''}`;
+  if (sensor.className !== sensorClass) sensor.className = sensorClass;
+
+  alertEl.classList.toggle('is-visible', atDoor);
+  lamp.classList.toggle('is-alert', atDoor);
+  eyes.classList.toggle('is-visible', atDoor);
+}
+
+/* ------------------------------ render: camera ------------------------------ */
+
+function renderCamera(snap) {
+  refs.cameraToggle.classList.toggle('is-active', snap.cameraOpen);
+  refs.cameraToggleText.textContent = snap.cameraOpen ? '关闭监控' : '打开监控';
+  refs.cameraToggle.disabled = snap.state !== 'Playing';
+  refs.cameraView.classList.toggle('is-open', snap.cameraOpen);
+  document.body.classList.toggle('camera-on', snap.cameraOpen);
+  refs.cameraView.setAttribute('aria-hidden', snap.cameraOpen ? 'false' : 'true');
+  refs.officeScene.style.visibility = snap.cameraOpen ? 'hidden' : 'visible';
+  refs.viewLabel.textContent = snap.cameraOpen
+    ? `监控 · ${roomName(snap.currentCamera)}`
+    : '办公室 · 实时画面';
+
+  refs.cameraChip.textContent = snap.state === 'PowerOutage'
+    ? '监控离线'
+    : snap.cameraOpen ? `监控 ON · CAM ${pad2((snap.currentCamera ?? 0) + 1)}` : '监控关闭';
+  refs.cameraChip.className = `chip${snap.cameraOpen ? ' is-on' : ''}${snap.state === 'PowerOutage' ? ' is-danger' : ''}`;
+
+  const humChip = snap.deepSeekHumming
+    ? { text: `DS 哼唱 ${Math.max(0, snap.deepSeekHumTimer).toFixed(1)}s`, cls: 'is-warn' }
+    : snap.deepSeekCrawling
+      ? { text: 'DS 管道入侵', cls: 'is-danger' }
+      : snap.deepSeekNeutralized
+        ? { text: 'DS 铁盆生效', cls: 'is-on' }
+        : null;
+  refs.humChip.className = 'chip chip-warm' + (humChip ? ` is-visible ${humChip.cls}` : '');
+  refs.humChip.textContent = humChip ? humChip.text : '哼唱信号';
+
+  const camButtons = ui.camButtons || (ui.camButtons = [...refs.camSelect.querySelectorAll('.cam-btn')]);
+  camButtons.forEach(btn => {
+    const active = snap.cameraOpen && Number(btn.dataset.cam) === snap.currentCamera;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.disabled = snap.state !== 'Playing';
+  });
+  if (refs.camClose) refs.camClose.disabled = snap.state !== 'Playing';
+
+  if (snap.cameraOpen && snap.currentCamera >= 0) {
+    const room = snap.currentCamera;
+    const people = snap.animatronics.filter(a => a.room === room && isVisibleAi(a, snap));
+    const sig = [
+      room,
+      people.map(a => `${a.id}:${a.room}:${a.atDoor}:${a.type}`).join(','),
+      snap.deepSeekHumming,
+      snap.deepSeekNeutralized,
+      snap.deepSeekCrawling, Math.floor(snap.douBaoUnseal*100), snap.douBaoDashing,
+      snap.state
+    ].join('|');
+
+    if (room !== ui.feedRoom) {
+      ui.feedRoom = room;
+      refs.feedProp.innerHTML = roomProp(room);
+    }
+
+    if (sig !== ui.feedSig) {
+      ui.feedSig = sig;
+      refs.feedActors.innerHTML = people.map((a, index) => {
+        const def = ROSTER_BY_TYPE[a.type];
+        const slots = [
+          { x: 19, y: 19 }, { x: 38, y: 23 }, { x: 57, y: 18 },
+          { x: 76, y: 22 }, { x: 48, y: 36 }
+        ];
+        const slot = slots[index % slots.length];
+        const frozen = a.type === 'GPT' && !a.atDoor && snap.state === 'Playing';
+        let tag = routeLabel(a.route);
+        if (a.atDoor) tag = '门口';
+        if (a.type === 'DouBao') tag=snap.douBaoDashing?'冲刺中':'解封 '+Math.floor(snap.douBaoUnseal*100)+'%';
+        if (a.type === 'DeepSeek') {
+          if (snap.deepSeekHumming) tag = '哼唱中';
+          else if (snap.deepSeekCrawling) tag = '管道中';
+          else if (snap.deepSeekNeutralized) tag = '铁盆生效';
+        }
+        return `
+          <div class="actor ${frozen ? 'is-frozen' : ''}" style="left:${slot.x}%;bottom:${slot.y}%;--actor-glow:${def.glow};--actor-line:${def.color};--actor-fill:${def.soft}">
+            <div class="actor-avatar">${avatarSvg(a.type)}</div>
+            <div class="actor-body"></div>
+            <span class="actor-name">${def.short}</span>
+            <span class="actor-tag">${tag}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    refs.feedCamNo.textContent = ROOMS[room].code;
+    refs.feedRoomName.textContent = ROOMS[room].name;
+    refs.feedTime.textContent = formatClock(snap.nightElapsed).feed;
+    refs.feedOccupancy.textContent = `${people.length} 个目标`;
+    refs.feedSignal.textContent = String(Math.max(62, 96 - room * 4 - people.length * 2));
+    refs.feedSignal.parentElement.style.opacity = people.length ? '1' : '.55';
+
+    const ds = snap.animatronics.find(a => a.type === 'DeepSeek');
+    const canBasin = snap.deepSeekHumming && ds && snap.currentCamera === ds.room && snap.state === 'Playing';
+    refs.basinPrompt.classList.toggle('is-visible', Boolean(canBasin));
+    refs.basinBtn.disabled = !canBasin;
+  } else {
+    refs.basinPrompt.classList.remove('is-visible');
+    ui.feedSig = '';
+    ui.feedRoom = -1;
+  }
+}
+
+/* ------------------------------ render: signal banner / HUD ------------------------------ */
+
+function renderSignal(snap) {
+  const banner = refs.signalBanner;
+  banner.classList.remove('is-visible', 'is-danger');
+
+  if (snap.state === 'PowerOutage') {
+    banner.classList.add('is-visible', 'is-danger');
+    refs.signalTitle.textContent = 'TOKEN 耗尽 · 防御离线';
+    refs.signalText.textContent = '门、检测和监控全部断开。只能等天亮。';
+    refs.signalTimer.textContent = '0%';
+    return;
+  }
+
+  if (snap.deepSeekCrawling) {
+    banner.classList.add('is-visible', 'is-danger');
+    refs.signalTitle.textContent = '管道入侵 · 无法拦截';
+    refs.signalText.textContent = 'DeepSeek 正在管道里向房间移动，两扇门都挡不住。';
+    refs.signalTimer.textContent = `${Math.min(3, snap.deepSeekVentSteps)} / 3`;
+    return;
+  }
+
+  if (snap.deepSeekHumming) {
+    const urgent = snap.deepSeekHumTimer < 4;
+    banner.classList.add('is-visible');
+    if (urgent) banner.classList.add('is-danger');
+    refs.signalTitle.textContent = urgent ? '哼唱即将结束' : '检测到哼唱信号';
+    refs.signalText.textContent = '打开监控，找到 DeepSeek，把铁盆扣上去。';
+    refs.signalTimer.textContent = `${Math.max(0, snap.deepSeekHumTimer).toFixed(1)}s`;
+    return;
+  }
+
+  if (snap.deepSeekNeutralized) {
+    banner.classList.add('is-visible');
+    refs.signalTitle.textContent = '铁盆已扣上';
+    refs.signalText.textContent = 'DeepSeek 暂时安静了，但它还会换个房间再哼。';
+    refs.signalTimer.textContent = 'SAFE';
+  }
+}
+
+function renderHUD(snap) {
+  const lowPower = snap.power <= snap.totalPower * .25;
+  refs.riceState.textContent = snap.state === 'GameOver' || snap.state === 'Jumpscare' ? '失守' : '安全';
+  refs.riceState.style.color = snap.state === 'GameOver' || snap.state === 'Jumpscare' ? 'var(--coral)' : '';
+  refs.officeHint.textContent =
+    snap.state === 'PowerOutage' ? '所有系统离线' :
+    snap.deepSeekCrawling ? '管道里有动静' :
+    snap.deepSeekHumming ? '哼唱声从某个房间传来' :
+    snap.leftDoorAI || snap.rightDoorAI ? '门口有动静' :
+    lowPower ? 'token 不足' : '一切安静';
+
+  refs.footMode.textContent = snap.customMode ? '自定义值守' : snap.night === 5 ? '高风险值守' : '普通值守';
+  refs.footHint.textContent =
+    snap.state === 'PowerOutage' ? '等待 06:00 AM' :
+    snap.deepSeekHumming ? '监控寻找 DeepSeek' :
+    snap.cameraOpen ? '按 C 关闭监控' : '按 C 检查监控';
+}
+
+/* ------------------------------ render: power / meters / roster ------------------------------ */
+
+function renderPower(snap) {
+  const rate = snap.drainRate;
+  const percent = snap.totalPower > 0 ? snap.power / snap.totalPower * 100 : 0;
+  setText(refs.powerValue, snap.power.toFixed(1));
+  setWidth(refs.powerFill, percent);
+  refs.powerTrack.classList.toggle('is-low', percent <= 25);
+  refs.powerTrack.classList.toggle('is-mid', percent > 25 && percent <= 55);
+  refs.tokenBlock.classList.toggle('is-low', percent <= 25);
+  setText(refs.drainRate, `当前消耗 ${rate.toFixed(2)} / 秒`);
+  setText(refs.powerEta, snap.state === 'PowerOutage'
+    ? '已耗尽'
+    : snap.power <= 0 ? '已耗尽' : rate === 0 ? '当前不耗电' : `可撑 ${formatDuration(snap.power / rate)}`);
+
+  const progress = Math.min(100, snap.nightElapsed / SHIFT_DURATION * 100);
+  setText(refs.shiftMeter, `${Math.floor(progress)}%`);
+  setWidth(refs.shiftMeterFill, progress);
+
+  const defense = (snap.leftDoorClosed ? 1 : 0) + (snap.rightDoorClosed ? 1 : 0)
+    + (snap.leftDetectOn ? 1 : 0) + (snap.rightDetectOn ? 1 : 0);
+  setText(refs.defenseMeter, `${defense} / 4`);
+  const dots = ui.defenseDots || (ui.defenseDots = [...refs.defenseDots.children]);
+  dots[0].className = snap.leftDoorClosed ? 'is-door' : '';
+  dots[1].className = snap.rightDoorClosed ? 'is-door' : '';
+  dots[2].className = snap.leftDetectOn ? 'is-on' : '';
+  dots[3].className = snap.rightDetectOn ? 'is-on' : '';
+}
+
+function renderRoster(snap) {
+  setText(refs.rosterCount, `${snap.animatronics.length} / ${ROSTER.length}`);
+  const items = ui.rosterItems || (ui.rosterItems = [...refs.rosterList.querySelectorAll('.roster-item')]);
+  items.forEach(item => {
+    const id = Number(item.dataset.id);
+    const actor = snap.animatronics.find(a => a.id === id);
+    item.classList.toggle('is-active', Boolean(actor));
+    const atDoor = actor && actor.atDoor && ((actor.route === 'left' && snap.leftDoorAI) || (actor.route === 'right' && snap.rightDoorAI));
+    item.classList.toggle('is-alert', Boolean(atDoor));
+  });
+  const notes = [
+    '第 1 夜：GPT 已上线',
+    '第 2 夜：Claude 加入，左右夹击',
+    '第 3 夜：Qwen 从右门出现',
+    '第 4 夜：DouBao 的脚步很快',
+    '第 5 夜：DeepSeek 会在 15 秒后哼歌'
+  ];
+  setText(refs.rosterNote, snap.customMode ? '按自定义阵容出场' : notes[snap.night - 1] || notes[0]);
+}
+
+/* ------------------------------ render: transitions ------------------------------ */
+
+function handleStateTransitions(snap) {
+  if (snap.state === ui.lastState) return;
+
+  if (snap.state === 'Jumpscare') {
+    showFx();
+  }
+  if (snap.state === 'GameOver') {
+    hideFx();
+    showLossSequence();
+  }
+  if (snap.state === 'Victory') {
+    hideFx();
+    hideLossSequence();
+    showEnd(true);
+  }
+  if (snap.state === 'Playing') {
+    hideFx();
+    hideLossSequence();
+    refs.endOverlay.classList.add('is-hidden');
+  }
+  ui.lastState = snap.state;
+}
+
+/* ------------------------------ main render ------------------------------ */
+
+function render(force = false) {
+  const snap = engine.snapshot();
+
+  handleStateTransitions(snap);
+  renderClock(snap);
+  renderDoor('left', snap);
+  renderDoor('right', snap);
+  renderCamera(snap);
+  renderSignal(snap);
+  renderHUD(snap);
+  renderPower(snap);
+  renderRoster(snap);
+  renderLog();
+
+  refs.officeScene.dataset.left = snap.leftDoorClosed ? 'closed' : 'open';
+  refs.officeScene.dataset.right = snap.rightDoorClosed ? 'closed' : 'open';
+
+  sound.setHum(snap.deepSeekHumming && snap.state === 'Playing' && !engine.paused && !ui.helpOpen);
+
+  if (snap.leftDoorAI && !ui.prevLeftDoorAI) {
+    addLog('左门检测到 AI 接近', 'danger');
+    toast('左门有东西');
+    sound.play('alert');
+  }
+  if (snap.rightDoorAI && !ui.prevRightDoorAI) {
+    addLog('右门检测到 AI 接近', 'danger');
+    toast('右门有东西');
+    sound.play('alert');
+  }
+  ui.prevLeftDoorAI = snap.leftDoorAI;
+  ui.prevRightDoorAI = snap.rightDoorAI;
+}
+
+/* ------------------------------ commands ------------------------------ */
+
+function toggleDoor(side) {
+  if (engine.state !== 'Playing') return;
+  engine.handleCommand(side === 'left' ? 'ToggleLeftDoor' : 'ToggleRightDoor');
+  consumeEvents();
+  render(true);
+}
+
+function toggleDetect(side) {
+  if (engine.state !== 'Playing') return;
+  engine.handleCommand(side === 'left' ? 'ToggleLeftDetect' : 'ToggleRightDetect');
+  sound.play('detect');
+  consumeEvents();
+  render(true);
+}
+
+function toggleCamera() {
+  if (engine.state !== 'Playing') return;
+  if (engine.cameraOpen) {
+    engine.handleCommand('CloseCamera');
+  } else {
+    engine.handleCommand('OpenCamera');
+    if (engine.currentCamera < 0) engine.handleCommand('SelectCamera', 0);
+  }
+  consumeEvents();
+  render(true);
+}
+
+function selectCamera(room) {
+  if (engine.state !== 'Playing') return;
+  engine.handleCommand('SelectCamera', room);
+  sound.play('click');
+  render(true);
+}
+
+function openCameraAt(room) {
+  if (engine.state !== 'Playing') return;
+  if (!engine.cameraOpen) engine.handleCommand('OpenCamera');
+  engine.handleCommand('SelectCamera', room);
+  sound.init();
+  sound.play('click');
+  consumeEvents();
+  render(true);
+}
+
+function applyBasin() {
+  if (engine.state !== 'Playing') return;
+  const snap = engine.snapshot();
+  const ds = snap.animatronics.find(a => a.type === 'DeepSeek');
+  if (!snap.deepSeekHumming || !snap.cameraOpen || !ds || snap.currentCamera !== ds.room) {
+    toast('监控没有对准 DeepSeek');
+    return;
+  }
+  engine.handleCommand('ApplyBasin');
+  consumeEvents();
+  render(true);
+}
+
+/* ------------------------------ bind ------------------------------ */
+
+function setHelp(open) {
+  if (!refs.helpOverlay || ui.helpOpen === open || engine.paused) return;
+  ui.helpOpen = open;
+  refs.helpOverlay.classList.toggle('is-hidden', !open);
+  refs.helpButtons.forEach(btn => {
+    btn.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+  });
+
+  if (open) {
+    sound.setHum(false);
+    ui.helpReturnFocus = document.activeElement;
+    sound.play('click');
+    window.setTimeout(() => refs.helpClose?.focus(), 30);
+  } else {
+    const target = ui.helpReturnFocus;
+    ui.helpReturnFocus = null;
+    if (target && document.contains(target) && typeof target.focus === 'function') target.focus();
+    if (engine.state !== 'Idle') render(true);
+  }
+}
+
+function bindUI() {
+  refs.pauseBtn.addEventListener('click', () => setPaused(true));
+  refs.resumeBtn.addEventListener('click', () => setPaused(false));
+  refs.pauseDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    setPaused(false);
+  });
+  refs.saveBtn.addEventListener('click', () => saveCurrentNight());
+  refs.saveExitBtn.addEventListener('click', () => saveCurrentNight(true));
+  refs.loadBtn.addEventListener('click', loadSavedNight);
+  refs.continueBtn.addEventListener('click', loadSavedNight);
+  refs.levelModeTab.addEventListener('click', () => { setMode('level'); sound.play('click'); });
+  refs.customModeTab.addEventListener('click', () => { setMode('custom'); sound.play('click'); });
+  refs.unlockBtn.addEventListener('click', unlockCustom);
+  refs.startCustomBtn.addEventListener('click', startCustomNight);
+  refs.startBtn.addEventListener('click', () => startNight());
+  refs.retryBtn.addEventListener('click', afterNight);
+  refs.backBtn.addEventListener('click', openBriefing);
+  refs.lossSkip.addEventListener('click', finishLoss);
+
+  refs.leftDoorBtn.addEventListener('click', () => toggleDoor('left'));
+  refs.rightDoorBtn.addEventListener('click', () => toggleDoor('right'));
+  refs.leftDetectBtn.addEventListener('click', () => toggleDetect('left'));
+  refs.rightDetectBtn.addEventListener('click', () => toggleDetect('right'));
+  refs.cameraToggle.addEventListener('click', toggleCamera);
+  refs.camSelect.addEventListener('click', event => {
+    const close = event.target.closest('#camClose');
+    if (close) { toggleCamera(); return; }
+    const btn = event.target.closest('.cam-btn');
+    if (!btn) return;
+    selectCamera(Number(btn.dataset.cam));
+  });
+  refs.basinBtn.addEventListener('click', applyBasin);
+
+  refs.helpButtons.forEach(btn => {
+    btn.addEventListener('click', () => setHelp(!ui.helpOpen));
+  });
+  refs.helpClose.addEventListener('click', () => setHelp(false));
+  refs.helpOverlay.addEventListener('click', event => {
+    if (event.target === refs.helpOverlay) setHelp(false);
+  });
+
+  refs.soundBtn.addEventListener('click', () => {
+    sound.init();
+    const muted = !sound.muted;
+    sound.setMuted(muted);
+    refs.soundBtn.classList.toggle('is-muted', muted);
+    refs.soundBtn.setAttribute('aria-label', muted ? '打开声音' : '关闭声音');
+    if (!muted) sound.play('click');
+  });
+
+  window.addEventListener('blur',()=>{if(engine.canPause() && !engine.paused && !ui.helpOpen)setPaused(true);});
+  document.addEventListener('keydown', event => {
+    if(event.target===refs.unlockCode && event.key==='Enter'){event.preventDefault();unlockCustom();return;}
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (key === 'p' && engine.canPause() && !ui.helpOpen) {
+      event.preventDefault();
+      setPaused(!engine.paused);
+      return;
+    }
+    if (engine.paused) return;
+
+    const lossPlaying = !refs.lossOverlay.classList.contains('is-hidden');
+    if (!lossPlaying && (key === 'h' || key === '?')) {
+      event.preventDefault();
+      setHelp(!ui.helpOpen);
+      return;
+    }
+    if (ui.helpOpen) {
+      if (key === 'escape') { event.preventDefault(); setHelp(false); }
+      return;
+    }
+
+    if (!refs.startOverlay.classList.contains('is-hidden')) {
+      if (key === 'enter') { event.preventDefault(); ui.selectedMode === 'custom' ? startCustomNight() : startNight(); }
+      return;
+    }
+    if (!refs.lossOverlay.classList.contains('is-hidden')) {
+      if (key === 'enter' || key === ' ' || key === 'escape') { event.preventDefault(); finishLoss(); }
+      return;
+    }
+    if (!refs.endOverlay.classList.contains('is-hidden')) {
+      if (key === 'enter') { event.preventDefault(); afterNight(); }
+      if (key === 'escape') { event.preventDefault(); openBriefing(); }
+      return;
+    }
+
+    if (key === 'c') { event.preventDefault(); toggleCamera(); }
+    else if (/^[1-5]$/.test(key)) { event.preventDefault(); openCameraAt(Number(key) - 1); }
+    else if (key === 'q') { event.preventDefault(); toggleDoor('left'); }
+    else if (key === 'e') { event.preventDefault(); toggleDoor('right'); }
+    else if (key === 'a') { event.preventDefault(); toggleDetect('left'); }
+    else if (key === 'd') { event.preventDefault(); toggleDetect('right'); }
+    else if (key === 'b') { event.preventDefault(); applyBasin(); }
+    else if (key === 'escape' && engine.cameraOpen) { event.preventDefault(); toggleCamera(); }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    ui.lastFrame = performance.now();
+  });
+}
+
+/* ------------------------------ loop ------------------------------ */
+
+function loop(now) {
+  requestAnimationFrame(loop);
+
+  // Background tabs do not need simulation or DOM work.
+  if (document.hidden || engine.paused) {
+    ui.lastFrame = now;
+    return;
+  }
+
+  if (!ui.lastFrame) ui.lastFrame = now;
+  let dt = (now - ui.lastFrame) / 1000;
+  ui.lastFrame = now;
+
+
+  const active = engine.state === 'Playing' || engine.state === 'PowerOutage' || engine.state === 'Jumpscare';
+  if (active && !ui.helpOpen) engine.update(dt);
+  if (!ui.helpOpen && (active || engine.state === 'GameOver')) consumeEvents();
+
+  if (!ui.helpOpen && engine.state !== 'Idle' && (now - ui.lastRender >= 100 || engine.state === 'Jumpscare')) {
+    ui.lastRender = now;
+    render();
+  }
+}
+
+/* ------------------------------ demo / capture mode ------------------------------ */
+
+function boot() {
+  buildStaticUI();
+  buildCustomSettings();
+  bindUI();
+  try{if(localStorage.getItem(PROGRESS_KEY)==='1')backend.restoreProgress('TOKEN_PROGRESS_V1 1');}catch{}
+  cached=null; briefing=true;
+  ui.lastState = 'Idle';
+  setSelectedNight(1);
+  updateUnlockUI();
+  updateSaveButtons();
+  setMode('level');
+  refs.endOverlay.classList.add('is-hidden');
+  refs.startOverlay.classList.remove('is-hidden');
+  renderRoster(engine.snapshot());
+  render(true);
+
+  requestAnimationFrame(loop);
+}
+
+Promise.resolve().then(()=>createRiceBackend()).then(module=>{backend=module;boot();}).catch(error=>{
+  document.querySelector('.start-lead').textContent='无法加载 WebAssembly 游戏核心，请完整解压发布包后重新打开。';
+  console.error(error);
+});
+
+</script>
+</body>
+</html>
