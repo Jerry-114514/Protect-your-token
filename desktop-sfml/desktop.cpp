@@ -1,4 +1,5 @@
 #include "GameWorld.h"
+#include "scene_data.h"
 #include <SFML/Graphics.hpp>
 #include <algorithm>
 #include <array>
@@ -51,11 +52,13 @@ class Desktop {
     sf::Font font;
     sf::RenderWindow win;
     sf::Clock clock;
+    sf::Texture atlas;
     GameWorld world;
     CustomModeSettings cfg;
     fs::path dir;
     Page page=Page::Home, previous=Page::Home;
     bool custom=false;
+
     std::array<Scan,9> keys=defaults;
     int bind=-1, field=-1;
     std::string input, cheat, note, signal;
@@ -138,38 +141,42 @@ class Desktop {
         button(55,535,175,"开始值班",[this]{if(field>=0){commit();if(field>=0)return;}if(world.startCustomNight(cfg)){signal.clear();go(Page::Play);}});
         button(250,535,125,"返回",[this]{go(Page::Slot);});
     }
-    void drawRice(float x,float y){
-        const sf::Vector2f grains[]={{10,8},{35,0},{58,6},{80,12}};
-        for(auto offset:grains){
-            sf::CircleShape mound(20);mound.setScale({1.f,.78f});
-            mound.setPosition({x+offset.x,y+offset.y});mound.setFillColor(paper);win.draw(mound);
-        }
-        sf::ConvexShape bowl(4);
-        bowl.setPoint(0,{0,24});bowl.setPoint(1,{124,24});
-        bowl.setPoint(2,{96,60});bowl.setPoint(3,{28,60});
-        bowl.setPosition({x,y});bowl.setFillColor(mint);win.draw(bowl);
+    void picture(sf::IntRect source,float x,float y,float scale,sf::Color tint=sf::Color::White){
+        sf::Sprite sprite(atlas,source);
+        sprite.setPosition({x,y});sprite.setScale({scale,scale});sprite.setColor(tint);win.draw(sprite);
+    }
+    void submitCode(){
+        if(world.enterCheatCode(cheat)){note="自定义模式已解锁，点击新游戏开始配置";progress();}
+        else {note="解锁码不正确，请重新输入";cheat.clear();}
+    }
+    void digit(char c){
+        if(cheat.size()>=6)cheat.clear();
+        cheat+=c;note.clear();
+        if(cheat.size()==6)submitCode();
     }
     void play(){
         auto s=world.snapshot();
-        text(55,116,(s.customMode?"自定义夜":"剧情  ·  第 "+std::to_string(s.night)+" 夜")+"      "+std::to_string(s.hour?s.hour:12)+":"+std::to_string(100+int(s.nightElapsed)%60).substr(1)+" AM      电量 "+decimal(s.power)+" / "+decimal(s.totalPower),24,mint);
-        if(s.state==GameState::PowerOutage)text(55,175,"电力耗尽  ·  防御离线",28);
-        else if(s.state==GameState::Jumpscare)text(55,175,"入侵警报",36);
-        else if(s.cameraOpen && s.currentCamera>=0){
-            text(55,175,"CAM 0"+std::to_string(s.currentCamera+1)+"   "+rooms.at(s.currentCamera),28);
-            float y=230;
+        text(55,106,(s.customMode?"自定义夜":"剧情  ·  第 "+std::to_string(s.night)+" 夜")+"      "+std::to_string(s.hour?s.hour:12)+":"+std::to_string(100+int(s.nightElapsed)%60).substr(1)+" AM      电量 "+decimal(s.power)+" / "+decimal(s.totalPower),22,mint);
+        bool camera=s.cameraOpen && s.currentCamera>=0;
+        int variant=int(s.leftDoorClosed)+2*int(s.rightDoorClosed);
+        bool outage=s.state==GameState::PowerOutage;
+        picture({{camera?600:0,350*(camera?s.currentCamera:variant)},{600,350}},55,146,.84f,outage?sf::Color(74,85,99):sf::Color::White);
+        text(580,146,camera?"CAM 0"+std::to_string(s.currentCamera+1)+"  "+rooms.at(s.currentCamera):"值班室",24,mint);
+        if(camera){
+            int count=0;
             for(auto a:s.animatronics)if(a.room==s.currentCamera){
                 if(a.type==AnimatronicType::DeepSeek && !s.deepSeekHumming)continue;
-                auto label=std::string(animatronicName(a.type));
-                if(a.type==AnimatronicType::DouBao)label+=s.douBaoDashing?"  冲刺中":"  解封 "+std::to_string(int(100*s.douBaoUnseal))+"%";
-                text(65,y,label,19);y+=26;
+                int icon=a.type==AnimatronicType::FakeClaude?1:int(a.type);
+                picture({{icon*72,1400},{72,72}},83+75.f*count,275,.85f);
+                text(580,188+25.f*count,animatronicName(a.type),17);++count;
+                if(a.type==AnimatronicType::DouBao)text(580,367,s.douBaoDashing?"冲刺中":"解封 "+std::to_string(int(100*s.douBaoUnseal))+"%",18);
             }
         }else{
-            text(55,180,"值班室",30);drawRice(392,288);
-            text(55,250,std::string("左门  ")+(s.leftDoorClosed?"关闭":"开启")+"     "+(s.leftDetectOn?(s.leftDoorAI?"检测到目标":"门外无人"):"探测关闭"));
-            text(475,250,std::string("右门  ")+(s.rightDoorClosed?"关闭":"开启")+"     "+(s.rightDetectOn?(s.rightDoorAI?"检测到目标":"门外无人"):"探测关闭"));
+            text(580,198,std::string("左门  ")+(s.leftDoorClosed?"关闭":"开启")+"   "+(s.leftDetectOn?(s.leftDoorAI?"发现目标":"无人"):"探测关闭"));
+            text(580,242,std::string("右门  ")+(s.rightDoorClosed?"关闭":"开启")+"   "+(s.rightDetectOn?(s.rightDoorAI?"发现目标":"无人"):"探测关闭"));
         }
-        text(55,363,s.drainPerSecond>0?"设备耗电  "+decimal(float(s.drainPerSecond))+" / 秒":"当前无消耗",18);
-        text(55,398,s.deepSeekHumming?"听到哼唱，切换监控寻找 DeepSeek":signal,18,mint);
+        text(580,331,"耗电  "+decimal(float(s.drainPerSecond))+" / 秒",18);
+        text(580,405,outage?"电力耗尽":s.state==GameState::Jumpscare?"入侵警报":s.deepSeekHumming?"听到哼唱，检查监控":signal,17,mint);
         for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
     }
     void draw(){
@@ -178,15 +185,20 @@ class Desktop {
         text(55,40,titles[int(page)],35,mint);
         if(page!=Page::Keys)button(805,42,100,"设置",[this]{previous=page;if(page==Page::Play)world.pause();go(Page::Keys);});
         if(page==Page::Home){
-            drawRice(745,208);text(55,165,"选择模式",22);
+            picture({{0,0},{600,350}},55,294,.90f);text(55,165,"选择模式",22);
             button(55,225,310,"剧情模式",[this]{custom=false;go(Page::Slot);});
             button(390,225,310,"自定义模式",[this]{custom=true;go(Page::Slot);});
         }else if(page==Page::Slot){
             text(55,155,custom?"自定义模式":"剧情模式",25);
             button(55,225,260,"新游戏",[this]{newGame();});
             button(335,225,260,"继续上一次存档",[this]{load();});
-            if(custom&&!world.customModeUnlocked())text(55,315,"通关第 5 夜解锁，或直接键入解锁码   "+cheat,19);
-            button(55,400,120,"返回",[this]{go(Page::Home);});
+            if(custom&&!world.customModeUnlocked()){
+                text(55,293,"通关第 5 夜，或用键盘、下方数字键输入解锁码",19);
+                button(55,332,260,cheat.empty()?"输入六位解锁码  ▏":cheat+"  ▏",[this]{win.requestFocus();});
+                button(335,332,100,"退格",[this]{if(!cheat.empty())cheat.pop_back();});
+                for(int i=0;i<10;++i)button(55+i*65,390,54,std::to_string(i),[this,i]{digit(char('0'+i));});
+            }
+            button(55,470,120,"返回",[this]{go(Page::Home);});
         }else if(page==Page::Setup)setup();
         else if(page==Page::Play)play();
         else if(page==Page::Pause){
@@ -215,14 +227,21 @@ class Desktop {
         }
         if(auto t=e.getIf<sf::Event::TextEntered>()){
             auto c=t->unicode;
-            if(page==Page::Slot && custom && !world.customModeUnlocked() && c>='0' && c<='9'){
-                cheat+=char(c);if(cheat.size()>6)cheat.erase(0,1);
-                if(world.enterCheatCode(cheat)){note="自定义模式已解锁";progress();}
-            }else if(page==Page::Setup && field>=0 && input.size()<16 && ((c>='0'&&c<='9')||c=='.'))input+=char(c);
+            if(page==Page::Setup && field>=0 && input.size()<16 && ((c>='0'&&c<='9')||c=='.'))input+=char(c);
         }
         if(auto k=e.getIf<sf::Event::KeyPressed>()){
             Scan code=k->scancode;
-            if(page==Page::Keys && bind>=0){
+            
+            if(page==Page::Slot && custom && !world.customModeUnlocked()){
+                using Key=sf::Keyboard::Key;
+                int n=-1;
+                if(k->code>=Key::Num0 && k->code<=Key::Num9)n=int(k->code)-int(Key::Num0);
+                if(k->code>=Key::Numpad0 && k->code<=Key::Numpad9)n=int(k->code)-int(Key::Numpad0);
+                if(n>=0){digit(char('0'+n));return;}
+            }
+            if(page==Page::Slot && custom && !world.customModeUnlocked() && code==Scan::Backspace){
+                if(!cheat.empty())cheat.pop_back();
+            }else if(page==Page::Keys && bind>=0){
                 if(code==Scan::Escape){bind=-1;return;}
                 if(code==Scan::Unknown || keyName(code).empty())return;
                 auto found=std::find(keys.begin(),keys.end(),code);
@@ -247,6 +266,8 @@ public:
         if(valid)keys=saved;
         if(!font.openFromFile("C:/Windows/Fonts/msyh.ttc")){std::cerr<<"Microsoft YaHei font required\n";return 1;}
         win.create(sf::VideoMode({960,650}),utf("保卫大白饭"),sf::Style::Titlebar|sf::Style::Close);
+        if(!atlas.loadFromMemory(sceneData,sizeof(sceneData)))return 1;
+        atlas.setSmooth(true);
         win.setFramerateLimit(60);win.setKeyRepeatEnabled(false);
         while(win.isOpen()){
             while(auto e=win.pollEvent())event(*e);
@@ -279,4 +300,6 @@ public:
     }
 };
 int main(){Desktop app;return app.run();}
+
+
 
