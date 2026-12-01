@@ -75,6 +75,10 @@ if(BUILD_DESKTOP AND NOT EMSCRIPTEN)
     add_executable(RiceWatch desktop.cpp)
     target_include_directories(RiceWatch PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(RiceWatch PRIVATE game_backend SFML::Graphics)
+    add_custom_command(TARGET RiceWatch POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/art/portraits" "$<TARGET_FILE_DIR:RiceWatch>/art/portraits"
+        VERBATIM)
     if(MSVC)
         target_compile_options(RiceWatch PRIVATE /utf-8)
         target_compile_options(game_backend PUBLIC /utf-8)

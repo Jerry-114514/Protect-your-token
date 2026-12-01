@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
         for (int id = 0; id < kAnimatronicCount; ++id) {
             int enabled = 0;                           // 上场标记
             auto& ai = settings.ai[id];                // 该角色配置引用
-            std::cout << animatronicName(static_cast<AnimatronicType>(id))
+            std::cout << setupName(static_cast<AnimatronicType>(id))
                       << " enabled(0/1), speed(0.1..10), rest seconds(0..300): ";
             if (!(std::cin >> enabled >> ai.moveSpeed >> ai.restSeconds) ||
                 (enabled != 0 && enabled != 1)) {

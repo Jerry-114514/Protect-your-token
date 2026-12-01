@@ -62,19 +62,26 @@ bool store(const fs::path& dest,const std::function<bool(std::ostream&)>& write)
     return replaced;
 }
 
+fs::path applicationDirectory(){
+#ifdef _WIN32
+    std::wstring exe(32768,L'\0');
+    DWORD length=GetModuleFileNameW(nullptr,exe.data(),static_cast<DWORD>(exe.size()));
+    if(length && length<exe.size()){
+        exe.resize(length);
+        return fs::path(exe).parent_path();
+    }
+#endif
+    return fs::current_path();
+}
+
 bool loadInterfaceFont(sf::Font& font){
     auto tryFont=[&](const fs::path& path){
         std::error_code ec;
         return fs::is_regular_file(path,ec) && font.openFromFile(path) &&
                font.hasGlyph(U'米') && font.hasGlyph(U'设');
     };
+    if(tryFont(applicationDirectory()/"fonts"/"RiceWatch-CJK.ttf"))return true;
 #ifdef _WIN32
-    std::wstring exe(32768,L'\0');
-    DWORD length=GetModuleFileNameW(nullptr,exe.data(),static_cast<DWORD>(exe.size()));
-    if(length && length<exe.size()){
-        exe.resize(length);
-        if(tryFont(fs::path(exe).parent_path()/"fonts"/"RiceWatch-CJK.ttf"))return true;
-    }
     wchar_t windows[MAX_PATH];
     const UINT count=GetWindowsDirectoryW(windows,MAX_PATH);
     if(count && count<MAX_PATH){
@@ -84,8 +91,6 @@ bool loadInterfaceFont(sf::Font& font){
     }
     MessageBoxW(nullptr,L"请安装中文字体，或将支持简体中文的字体放在游戏程序旁的 fonts/RiceWatch-CJK.ttf。",
                 L"RiceWatch - Chinese font required",MB_OK|MB_ICONERROR);
-#else
-    if(tryFont("fonts/RiceWatch-CJK.ttf"))return true;
 #endif
     return false;
 }
@@ -96,6 +101,7 @@ class Desktop {
     sf::RenderWindow win;
     sf::Clock clock;
     sf::Texture atlas;
+    std::array<sf::Texture,5> portraits;
     GameWorld world;
     CustomModeSettings cfg;
     fs::path dir;
@@ -174,10 +180,30 @@ class Desktop {
     void number(float x,float y,int id){
         button(x,y,140,field==id?input+" _":decimal(value(id)),[this,id]{field=id;input.clear();note="输入数值，回车确认，Esc 取消";});
     }
+    bool loadPortraits(){
+        const std::array<const char*,5> names{"GPT.jpg","Claude.jpg","QWen.jpg","DouBao.jpg","DeepSeek.jpg"};
+        const auto directory=applicationDirectory()/"art"/"portraits";
+        for(std::size_t i=0;i<names.size();++i){
+            if(!portraits[i].loadFromFile(directory/names[i]))return false;
+            portraits[i].setSmooth(true);
+        }
+        return true;
+    }
+    void portrait(AnimatronicType type,float x,float y,float size){
+        if(type==AnimatronicType::FakeClaude)type=AnimatronicType::Claude;
+        const auto& texture=portraits.at(static_cast<std::size_t>(type));
+        const auto dims=texture.getSize();
+        const float scale=size/static_cast<float>(std::max(dims.x,dims.y));
+        sf::Sprite sprite(texture);
+        sprite.setScale({scale,scale});
+        sprite.setPosition({x+(size-dims.x*scale)/2,y+(size-dims.y*scale)/2});
+        win.draw(sprite);
+    }
     void setup(){
         text(55,115,"角色",18,mint);text(350,115,"移动倍率  0.1–10",18,mint);text(545,115,"休息秒数  0–300",18,mint);
         for(int i=0;i<kAnimatronicCount;++i){float y=150+i*45;
-            button(55,y,260,std::string(cfg.ai[i].enabled?"[开]  ":"[关]  ")+animatronicName(static_cast<AnimatronicType>(i)),[this,i]{cfg.ai[i].enabled=!cfg.ai[i].enabled;});
+            portrait(static_cast<AnimatronicType>(i),55,y,38);
+            button(100,y,215,std::string(cfg.ai[i].enabled?"[开]  ":"[关]  ")+setupName(static_cast<AnimatronicType>(i)),[this,i]{cfg.ai[i].enabled=!cfg.ai[i].enabled;});
             number(350,y,i*2);number(545,y,i*2+1);
         }
         const char* labels[]={"初始电量","耗电倍率","监控耗电 / 秒"};
@@ -210,8 +236,7 @@ class Desktop {
             int count=0;
             for(auto a:s.animatronics)if(a.room==s.currentCamera){
                 if(a.type==AnimatronicType::DeepSeek && !s.deepSeekHumming)continue;
-                int icon=a.type==AnimatronicType::FakeClaude?1:int(a.type);
-                picture({{icon*72,1400},{72,72}},83+75.f*count,275,.85f);
+                portrait(a.type,62+82.f*count,258,78);
                 text(580,188+25.f*count,animatronicName(a.type),17);++count;
                 if(a.type==AnimatronicType::DouBao)text(580,367,s.douBaoDashing?"冲刺中":"解封 "+std::to_string(int(100*s.douBaoUnseal))+"%",18);
             }
@@ -219,6 +244,8 @@ class Desktop {
             text(580,198,std::string("左门  ")+(s.leftDoorClosed?"关闭":"开启")+"   "+(s.leftDetectOn?(s.leftDoorAI?"发现目标":"无人"):"探测关闭"));
             text(580,242,std::string("右门  ")+(s.rightDoorClosed?"关闭":"开启")+"   "+(s.rightDetectOn?(s.rightDoorAI?"发现目标":"无人"):"探测关闭"));
         }
+        if(s.state==GameState::Jumpscare && s.intruderId>=0 && s.intruderId<kAnimatronicCount)
+            portrait(static_cast<AnimatronicType>(s.intruderId),200,170,245);
         text(580,331,"耗电  "+decimal(float(s.drainRate))+" / 秒",18);
         text(580,405,outage?"电力耗尽":s.state==GameState::Jumpscare?"入侵警报":s.deepSeekHumming?"听到哼唱，检查监控":signal,17,mint);
         for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
@@ -317,6 +344,7 @@ public:
         win.create(sf::VideoMode({960,650}),utf("保卫大白饭"),sf::Style::Titlebar|sf::Style::Close);
         if(!atlas.loadFromMemory(sceneData,sizeof(sceneData)))return 1;
         atlas.setSmooth(true);
+        if(!loadPortraits())return 1;
         win.setFramerateLimit(60);win.setKeyRepeatEnabled(false);
         while(win.isOpen()){
             while(auto e=win.pollEvent())event(*e);

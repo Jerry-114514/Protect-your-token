@@ -909,7 +909,9 @@ svg { display: block; }
   filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 12px var(--actor-glow));
 }
 
-.actor-avatar svg { width: 100%; height: 100%; }
+.character-portrait { display:block; width:100%; height:100%; object-fit:contain; border-radius:6px; }
+.roster-item .roster-avatar { width:30px; height:30px; }
+.custom-ai .character-portrait { width:24px; height:24px; flex:none; }
 .actor-body {
   width: 38px;
   height: 28px;
@@ -1392,7 +1394,7 @@ svg { display: block; }
 .start-ai.is-off { opacity: .28; filter: grayscale(1); }
 .start-ai.is-off svg { opacity: .55; }
 
-.start-ai svg { width: 22px; height: 22px; flex: 0 0 auto; }
+.start-ai .character-portrait { width: 32px; height: 32px; flex: 0 0 auto; }
 .start-ai small { display: block; color: var(--faint); font: 7px/1.3 var(--mono); letter-spacing: .02em; }
 
 .start-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -1780,7 +1782,7 @@ svg { display: block; }
   filter: none;
 }
 
-.fx-face svg { display: block; width: 100%; height: auto; }
+.fx-face .character-portrait { display: block; width: 100%; height: auto; }
 
 .fx-layer.is-active[data-route="left"] .raid-ai {
   --from-x: -42vw;
@@ -2714,7 +2716,7 @@ body.camera-on .steam { animation-play-state: paused; }
           </svg>
         </div>
         <div class="brand-copy">
-          <span class="eyebrow">PROTECT YOUR TOKEN · 1.07</span>
+          <span class="eyebrow">PROTECT YOUR TOKEN · 1.08</span>
           <h1>保卫大白饭</h1>
         </div>
       </div>
@@ -3175,7 +3177,7 @@ body.camera-on .steam { animation-play-state: paused; }
   <div class="overlay start-overlay" id="startOverlay">
     <div class="start-shell">
       <div class="start-main">
-        <div class="start-kicker"><span class="live-dot"></span>1.07 · 网页版</div>
+        <div class="start-kicker"><span class="live-dot"></span>1.08 · 网页版</div>
         <h1>今晚，守住这碗<span>大白饭</span>。</h1>
         <p class="start-lead">用户已经睡了。五只 AI 还在办公室游荡，它们的目标只有一个——用户预留的 token。你是今晚的值班子智能体。</p>
 
@@ -3460,66 +3462,19 @@ const ROSTER = [
   }
 ];
 
-ROSTER.push({...ROSTER[1], type:'FakeClaude', short:'SubClaude', name:'SubClaude',
+ROSTER.push({...ROSTER[1], type:'FakeClaude', setupName:'SubClaude',
   tagline:'分身只干扰检测', intro:'与 Claude 共用左门，等待结束后离开。'});
 const ROSTER_BY_TYPE = Object.fromEntries(ROSTER.map(a => [a.type, a]));
 /* ------------------------------ avatars ------------------------------ */
 
-function avatarSvg(type) {
-  const a = ROSTER_BY_TYPE[type];
-  const c = a ? a.color : '#9fb4c1';
-  const soft = a ? a.soft : 'rgba(159,180,193,.15)';
+const portraitNames = {
+  GPT:'GPT', Claude:'Claude', FakeClaude:'Claude',
+  Qwen:'QWen', DouBao:'DouBao', DeepSeek:'DeepSeek'
+};
 
-  if (type === 'GPT') {
-    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <path d="M32 4 56 18v28L32 60 8 46V18Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
-      <path d="M32 4v8M32 52v8M8 18l7 4M56 18l-7 4M8 46l7-4M56 46l-7-4" stroke="${c}" stroke-width="1" opacity=".45"/>
-      <circle cx="32" cy="31" r="11" stroke="${c}" stroke-width="1.5" opacity=".6"/>
-      <circle cx="27.5" cy="31" r="2.6" fill="#edfffa"/><circle cx="36.5" cy="31" r="2.6" fill="#edfffa"/>
-      <path d="M28 38c2 2 6 2 8 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>`;
-  }
-  if (type === 'Claude' || type === 'FakeClaude') {
-    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <g stroke="${c}" stroke-width="1.5" stroke-linecap="round" opacity=".55">
-        <path d="M32 4v8M32 52v8M4 32h8M52 32h8M12.2 12.2l5.6 5.6M46.2 46.2l5.6 5.6M51.8 12.2l-5.6 5.6M17.8 46.2l-5.6 5.6"/>
-      </g>
-      <circle cx="32" cy="32" r="17" fill="${soft}" stroke="${c}" stroke-width="2"/>
-      <circle cx="26.5" cy="31" r="2.8" fill="#fff4e8"/><circle cx="37.5" cy="31" r="2.8" fill="#fff4e8"/>
-      <path d="M26 38c3 3 9 3 12 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>`;
-  }
-  if (type === 'Qwen') {
-    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <rect x="9" y="9" width="46" height="46" rx="14" fill="${soft}" stroke="${c}" stroke-width="2"/>
-      <path d="M9 25H4M60 25h-5M9 39H4M60 39h-5" stroke="${c}" stroke-width="1.2" opacity=".5"/>
-      <rect x="22" y="27" width="6" height="8" rx="2" fill="#eff6ff"/>
-      <rect x="36" y="27" width="6" height="8" rx="2" fill="#eff6ff"/>
-      <path d="M27 41h10" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>
-      <path d="M20 20h8M36 20h8" stroke="${c}" stroke-width="1" opacity=".35"/>
-    </svg>`;
-  }
-  if (type === 'DouBao') {
-    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-      <path d="M32 7c14 0 23 10 23 24 0 13-9 24-23 24S9 44 9 31 18 7 32 7Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
-      <path d="M14 16c-4-4-1-9 4-8M50 16c4-4 1-9-4-8" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
-      <ellipse cx="25" cy="31" rx="3" ry="3.5" fill="#fff3f2"/>
-      <ellipse cx="39" cy="31" rx="3" ry="3.5" fill="#fff3f2"/>
-      <ellipse cx="18" cy="39" rx="4" ry="2.4" fill="${c}" opacity=".24"/>
-      <ellipse cx="46" cy="39" rx="4" ry="2.4" fill="${c}" opacity=".24"/>
-      <path d="M27 40c3 2 7 2 10 0" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>`;
-  }
-  return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <path d="M8 34c0-12 10-20 23-20 9 0 15 4 20 12l6-4-3 10 3 8-7-3c-4 9-12 14-21 14C16 51 8 44 8 34Z" fill="${soft}" stroke="${c}" stroke-width="2"/>
-    <path d="M20 11c-2-4 2-7 6-6" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
-    <circle cx="25" cy="31" r="2.8" fill="#f3edff"/>
-    <path d="M24 41c5 4 12 4 17 0" stroke="${c}" stroke-width="1.7" stroke-linecap="round"/>
-    <path d="M38 20c4 1 7 4 8 8" stroke="${c}" stroke-width="1.2" opacity=".35"/>
-  </svg>`;
+function avatarImage(type) {
+  return `<img class="character-portrait" src="art/portraits/${portraitNames[type]}.jpg" alt="">`;
 }
-
-/* ------------------------------ room art ------------------------------ */
 
 function roomProp(room) {
   const stroke = '#86f0ce';
@@ -4047,9 +4002,9 @@ function buildStaticUI() {
   `;
   refs.camClose = document.getElementById('camClose');
 
-  refs.rosterList.innerHTML = ROSTER.map((a, i) => `
+  refs.rosterList.innerHTML = ROSTER.map((a, i) => a.type === 'FakeClaude' ? '' : `
     <li class="roster-item" data-id="${i}" data-type="${a.type}">
-      <span class="roster-avatar">${avatarSvg(a.type)}</span>
+      <span class="roster-avatar">${avatarImage(a.type)}</span>
       <span class="roster-name">${a.name}</span>
       <span class="roster-side">${a.routeLabel}</span>
     </li>
@@ -4057,8 +4012,8 @@ function buildStaticUI() {
 
   refs.startRoster.innerHTML = ROSTER.map((a, i) => `
     <div class="start-ai" data-ai="${i}">
-      ${avatarSvg(a.type)}
-      <div><span>${a.short}</span><small>${a.routeLabel} · ${a.tagline}</small></div>
+      ${avatarImage(a.type)}
+      <div><span>${a.setupName ?? a.short}</span><small>${a.routeLabel} · ${a.tagline}</small></div>
     </div>
   `).join('');
 }
@@ -4224,7 +4179,7 @@ function setMode(mode) {
 }
 function buildCustomSettings() {
   refs.customAiGrid.innerHTML = ROSTER.map((ai, i) => `
-    <label class="custom-ai"><input type="checkbox" data-custom-enabled="${i}" checked><b>${ai.short}</b></label>
+    <label class="custom-ai"><input type="checkbox" data-custom-enabled="${i}" checked>${avatarImage(ai.type)}<b>${ai.setupName ?? ai.short}</b></label>
     <div class="custom-setting"><label for="customSpeed${i}">速度 ×</label><input id="customSpeed${i}" data-custom-speed="${i}" type="number" min="0.1" max="10" step="0.1" value="1"><small>休息秒数</small><input data-custom-rest="${i}" type="number" min="0" max="300" step="1" value="0"></div>
   `).join('');
 }
@@ -4381,7 +4336,7 @@ function showFx() {
   const id = snap.intruderId >= 0 ? snap.intruderId : 0;
   const actor = ROSTER[id];
   if (!actor) return;
-  refs.fxFace.innerHTML = avatarSvg(actor.type);
+  refs.fxFace.innerHTML = avatarImage(actor.type);
   refs.fxWord.textContent = actor.type === 'DeepSeek' ? '哼着歌，开饭——'
     : actor.type === 'DouBao' ? '咚咚咚，开饭——'
     : actor.type === 'GPT' ? 'token，归我了——'
@@ -4619,8 +4574,8 @@ function renderCamera(snap) {
         }
         return `
           <div class="actor ${frozen ? 'is-frozen' : ''}" style="left:${slot.x}%;bottom:${slot.y}%;--actor-glow:${def.glow};--actor-line:${def.color};--actor-fill:${def.soft}">
-            <div class="actor-avatar">${avatarSvg(a.type)}</div>
-            <div class="actor-body"></div>
+            <div class="actor-avatar">${avatarImage(a.type)}</div>
+
             <span class="actor-name">${def.short}</span>
             <span class="actor-tag">${tag}</span>
           </div>
@@ -4738,9 +4693,10 @@ function renderRoster(snap) {
   const items = ui.rosterItems || (ui.rosterItems = [...refs.rosterList.querySelectorAll('.roster-item')]);
   items.forEach(item => {
     const id = Number(item.dataset.id);
-    const actor = snap.animatronics.find(a => a.id === id);
-    item.classList.toggle('is-active', Boolean(actor));
-    const atDoor = actor && actor.atDoor && ((actor.route === 'left' && snap.leftDoorAI) || (actor.route === 'right' && snap.rightDoorAI));
+    const actors = snap.animatronics.filter(a => a.id === id ||
+      (item.dataset.type === 'Claude' && a.type === 'FakeClaude'));
+    item.classList.toggle('is-active', actors.length > 0);
+    const atDoor = actors.some(a => a.atDoor && ((a.route === 'left' && snap.leftDoorAI) || (a.route === 'right' && snap.rightDoorAI)));
     item.classList.toggle('is-alert', Boolean(atDoor));
   });
   const notes = [

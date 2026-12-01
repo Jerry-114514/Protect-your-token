@@ -79,14 +79,18 @@ enum class AnimatronicType {
 inline const char* animatronicName(AnimatronicType type) {
     switch (type) {
     case AnimatronicType::GPT:      return "GPT 6 Astra";      // GPT 的名字
+    case AnimatronicType::FakeClaude:
     case AnimatronicType::Claude:   return "Claude Fable 5.2"; // Claude 的名字
     case AnimatronicType::Qwen:     return "Qwen 4 Max";       // Qwen 的名字
     case AnimatronicType::DouBao:   return "DouBao";           // DouBao 的名字
     case AnimatronicType::DeepSeek: return "DeepSeek V4.1 Flash"; // DeepSeek 的名字
-    case AnimatronicType::FakeClaude: return "SubClaude";      // 分身的名字
     case AnimatronicType::Count: return "?";                   // Count 不是真实角色
     }
     return "?"; // 兜底：未知类型返回 ?
+}
+
+inline const char* setupName(AnimatronicType type) {
+    return type == AnimatronicType::FakeClaude ? "SubClaude" : animatronicName(type);
 }
 
 // 角色种类总数（Count 的值恰好等于种类数）

@@ -1,10 +1,16 @@
-# 保卫大白饭 1.07
+# 保卫大白饭 1.08
 
-Windows 桌面版请双击本目录的 **RiceWatch.exe**，三个配套 DLL 请与程序放在一起。办公室、监控与角色图像已嵌入程序。网页端请完整解压后打开 **保卫大白饭-UI.html**，同目录的 web/rice-backend.js 内含 WebAssembly。可离线游玩。
+桌面版与网页版共用 `art/portraits` 下的五张角色原图，发布时请保留此目录。自定义名单、监控和入侵画面按角色显示对应形象；Claude 分身在对局中使用 Claude 的名字和原图；配置时仍可用 SubClaude 单独选择分身。
+
+Windows 桌面版请双击本目录的 **RiceWatch.exe**，三个配套 DLL 请与程序放在一起。办公室和监控场景已嵌入程序，角色立绘由 art/portraits 加载。网页端请完整解压后打开 **保卫大白饭-UI.html**，同目录的 web/rice-backend.js 内含 WebAssembly。可离线游玩。
 
 游戏会尝试微软雅黑、思源系 Noto Sans SC、黑体、宋体及等线。精简版 Windows 也可在运行程序旁创建 `fonts` 文件夹，将支持简体中文的 TrueType 字体放为 `fonts/RiceWatch-CJK.ttf`，启动时优先使用。
 
 首页选择剧情或自定义模式，再选择新游戏或继续。第五夜通关或在自定义模式的进度选择页输入 **114514** 解锁；可以使用键盘或屏幕数字键。P 打开暂停菜单，可以手动保存或保存退出。右上角设置可改键。剧情胜利时自动记录章节。桌面存档位于 Windows 当前用户的 %LOCALAPPDATA%/RiceWatch，剧情与自定义各有一个存档槽。
+
+## 1.08 下载与在线游玩
+
+在 [GitHub Release](https://github.com/Jerry-114514/Protect-your-token/releases/tag/v1.08) 下载 Windows x64 安装包，安装后从开始菜单启动 Protect Your Token。也可以[在线游玩](https://jerry-114514.github.io/Protect-your-token/)，或下载 Release 中的 Web.zip，完整解压后打开 index.html。
 
 ## 1.07 网页与桌面规则统一
 
