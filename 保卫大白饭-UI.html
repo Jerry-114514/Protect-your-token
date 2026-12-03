@@ -2793,7 +2793,7 @@ body.camera-on .steam { animation-play-state: paused; }
             <b id="leftHoldText">0.0s</b>
           </div>
           <button class="control primary" id="leftDoorBtn" type="button">
-            <span>封锁左门</span><kbd>Q</kbd>
+            <span>封锁左门</span><kbd>A</kbd>
           </button>
           <button class="control subtle" id="leftDetectBtn" type="button" aria-pressed="false">
             <span class="control-icon" aria-hidden="true">
@@ -2801,7 +2801,7 @@ body.camera-on .steam { animation-play-state: paused; }
             </span>
             <span class="detect-copy">门口检测</span>
             <b class="detect-state" id="leftDetectState">OFF</b>
-            <kbd>A</kbd>
+            <kbd>Q</kbd>
           </button>
           <div class="door-alert" id="leftDoorAlert">
             <span class="alert-pulse"></span>
@@ -2816,8 +2816,8 @@ body.camera-on .steam { animation-play-state: paused; }
           <div class="key-list">
             <span><kbd>C</kbd> 监控</span>
             <span><kbd>1–5</kbd> 镜头</span>
-            <span><kbd>Q</kbd><kbd>E</kbd> 左右门</span>
-            <span><kbd>A</kbd><kbd>D</kbd> 检测</span>
+            <span><kbd>A</kbd><kbd>D</kbd> 左右门</span>
+            <span><kbd>Q</kbd><kbd>E</kbd> 检测</span>
           </div>
         </section>
       </aside>
@@ -3106,7 +3106,7 @@ body.camera-on .steam { animation-play-state: paused; }
             <b id="rightHoldText">0.0s</b>
           </div>
           <button class="control primary" id="rightDoorBtn" type="button">
-            <span>封锁右门</span><kbd>E</kbd>
+            <span>封锁右门</span><kbd>D</kbd>
           </button>
           <button class="control subtle" id="rightDetectBtn" type="button" aria-pressed="false">
             <span class="control-icon" aria-hidden="true">
@@ -3114,7 +3114,7 @@ body.camera-on .steam { animation-play-state: paused; }
             </span>
             <span class="detect-copy">门口检测</span>
             <b class="detect-state" id="rightDetectState">OFF</b>
-            <kbd>D</kbd>
+            <kbd>E</kbd>
           </button>
           <div class="door-alert" id="rightDoorAlert">
             <span class="alert-pulse"></span>
@@ -3232,8 +3232,8 @@ body.camera-on .steam { animation-play-state: paused; }
         <div class="start-keys">
           <span><kbd>C</kbd> 开关监控</span>
           <span><kbd>1–5</kbd> 直达镜头</span>
-          <span><kbd>Q</kbd><kbd>E</kbd> 左右门</span>
-          <span><kbd>A</kbd><kbd>D</kbd> 门口检测</span>
+          <span><kbd>A</kbd><kbd>D</kbd> 左右门</span>
+          <span><kbd>Q</kbd><kbd>E</kbd> 门口检测</span>
           <span><kbd>B</kbd> 扣铁盆</span>
           <span><kbd>P</kbd> 暂停</span>
         </div>
@@ -3376,10 +3376,10 @@ body.camera-on .steam { animation-play-state: paused; }
           <h3>夜间操作</h3>
           <div class="help-row"><kbd>C</kbd><div><b>监控</b><small>打开 / 关闭摄像头画面</small></div></div>
           <div class="help-row"><kbd>1–5</kbd><div><b>直达镜头</b><small>按数字直接切到 CAM 01–05，没开监控时自动打开</small></div></div>
-          <div class="help-row"><kbd>Q</kbd><div><b>左门</b><small>开 / 关左侧拦截门</small></div></div>
-          <div class="help-row"><kbd>E</kbd><div><b>右门</b><small>开 / 关右侧拦截门</small></div></div>
-          <div class="help-row"><kbd>A</kbd><div><b>左检测</b><small>开启 / 关闭左侧门口检测</small></div></div>
-          <div class="help-row"><kbd>D</kbd><div><b>右检测</b><small>开启 / 关闭右侧门口检测</small></div></div>
+          <div class="help-row"><kbd>A</kbd><div><b>左门</b><small>开 / 关左侧拦截门</small></div></div>
+          <div class="help-row"><kbd>D</kbd><div><b>右门</b><small>开 / 关右侧拦截门</small></div></div>
+          <div class="help-row"><kbd>Q</kbd><div><b>左检测</b><small>开启 / 关闭左侧门口检测</small></div></div>
+          <div class="help-row"><kbd>E</kbd><div><b>右检测</b><small>开启 / 关闭右侧门口检测</small></div></div>
           <div class="help-row"><kbd>B</kbd><div><b>扣铁盆</b><small>监控正对 DeepSeek 时使用</small></div></div>
         </section>
 
@@ -4942,10 +4942,10 @@ function bindUI() {
 
     if (key === 'c') { event.preventDefault(); toggleCamera(); }
     else if (/^[1-5]$/.test(key)) { event.preventDefault(); openCameraAt(Number(key) - 1); }
-    else if (key === 'q') { event.preventDefault(); toggleDoor('left'); }
-    else if (key === 'e') { event.preventDefault(); toggleDoor('right'); }
-    else if (key === 'a') { event.preventDefault(); toggleDetect('left'); }
-    else if (key === 'd') { event.preventDefault(); toggleDetect('right'); }
+    else if (key === 'a') { event.preventDefault(); toggleDoor('left'); }
+    else if (key === 'd') { event.preventDefault(); toggleDoor('right'); }
+    else if (key === 'q') { event.preventDefault(); toggleDetect('left'); }
+    else if (key === 'e') { event.preventDefault(); toggleDetect('right'); }
     else if (key === 'b') { event.preventDefault(); applyBasin(); }
     else if (key === 'escape' && engine.cameraOpen) { event.preventDefault(); toggleCamera(); }
   });
@@ -4969,6 +4969,8 @@ function loop(now) {
   if (!ui.lastFrame) ui.lastFrame = now;
   let dt = (now - ui.lastFrame) / 1000;
   ui.lastFrame = now;
+  // 钳制单帧 dt：标签页切回/系统卡顿后不要一次性快进大量逻辑步（最多补 0.25 秒）。
+  if (dt > 0.25) dt = 0.25;
 
 
   const active = engine.state === 'Playing' || engine.state === 'PowerOutage' || engine.state === 'Jumpscare';

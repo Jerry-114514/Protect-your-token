@@ -355,6 +355,12 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
     if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState)) return false;
     in >> std::ws;
     if (in.bad() || !in.eof()) return false;
+    // 状态与角色一致性：游玩/停电档不允许已有角色入侵（读档后会立刻跳杀）；
+    // 入侵过渡/失败档必须恰有一个入侵者（结算画面要用）。矛盾档视为坏档拒绝。
+    const bool invaded = ai_.reachedPlayer();
+    if (((state == static_cast<int>(GameState::Playing) || state == static_cast<int>(GameState::PowerOutage)) && invaded) ||
+        ((state == static_cast<int>(GameState::Jumpscare) || state == static_cast<int>(GameState::GameOver)) && !invaded))
+        return false;
     state_ = static_cast<GameState>(state);
     return true;
 }

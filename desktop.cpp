@@ -247,6 +247,13 @@ class Desktop {
         if(s.state==GameState::Jumpscare && s.intruderId>=0 && s.intruderId<kAnimatronicCount)
             portrait(static_cast<AnimatronicType>(s.intruderId),200,170,245);
         text(580,331,"耗电  "+decimal(float(s.drainRate))+" / 秒",18);
+        // DeepSeek 哼唱倒计时与管道进度：把快照已有字段呈现出来，和网页版信息对齐。
+        if(s.deepSeekCrawling)
+            text(580,362,"管道爬行  "+std::to_string(std::min(3,s.deepSeekVentSteps))+" / 3",18,sf::Color(255,176,120));
+        else if(s.deepSeekHumming)
+            text(580,362,"哼唱倒计时  "+decimal(std::max(0.f,s.deepSeekHumTimer))+" 秒",18,s.deepSeekHumTimer<4.f?sf::Color(255,120,110):mint);
+        const bool lowPower=!outage && s.power<=s.totalPower*.25f;
+        if(lowPower)text(580,388,"电量不足 25%，减少门和监控使用",17,sf::Color(255,176,120));
         text(580,405,outage?"电力耗尽":s.state==GameState::Jumpscare?"入侵警报":s.deepSeekHumming?"听到哼唱，检查监控":signal,17,mint);
         for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
     }
@@ -280,7 +287,8 @@ class Desktop {
         else if(page==Page::Pause){
             button(55,190,200,"继续值班",[this]{action(8);});
             button(55,247,200,"保存进度",[this]{save();});
-            button(55,304,200,"保存并返回主页",[this]{if(save())go(Page::Home);});
+            button(55,304,200,"读取存档",[this]{load();});
+            button(55,361,200,"保存并返回主页",[this]{if(save())go(Page::Home);});
         }else if(page==Page::Keys){
             for(int i=0;i<9;++i){float y=115+i*43;text(55,y,actions[i]);text(285,y,"默认   "+keyName(defaults[i]),18);
                 button(535,y,250,i==bind?"请按新键 · Esc 取消":keyName(keys[i]),[this,i]{bind=i;note.clear();});}
@@ -290,6 +298,11 @@ class Desktop {
             auto s=world.snapshot();text(55,170,s.state==GameState::Victory?"06 AM  ·  防守成功":"防守失败",30);
             if(!custom && s.state==GameState::Victory && s.night<5)
                 button(55,250,200,"进入下一夜",[this,s]{world.startNight(s.night+1);signal.clear();go(Page::Play);});
+            // 重试本夜：失败重开同一夜，胜利重玩同一夜；自定义夜回到参数设置页。
+            if(s.state==GameState::GameOver || (s.state==GameState::Victory && (custom || s.night==5)))
+                button(55,250,200,custom?"调整自定义参数":"重试本夜",[this,s]{
+                    if(custom){go(Page::Setup);return;}
+                    world.startNight(s.night);signal.clear();go(Page::Play);});
             button(55,320,200,"返回主页",[this]{go(Page::Home);});
         }
         text(55,595,note,17,mint);win.display();
@@ -350,6 +363,8 @@ public:
             while(auto e=win.pollEvent())event(*e);
             if(!win.isOpen())break;
             float dt=clock.restart().asSeconds();
+            // 钳制单帧 dt：窗口拖动/系统卡顿后不要一次性快进大量逻辑步（最多补 0.25 秒）。
+            if(dt>0.25f)dt=0.25f;
             if(page==Page::Play){
                 world.update(dt);
                 for(auto e:world.drainEvents()){

@@ -666,6 +666,68 @@ void testSecondHumSave() {
     restored.saveGame(repeated);
     require(repeated.str()==saved.str(),"New save required normalization");
 }
+// 测试 13：状态与角色矛盾档必须被拒——「仍在游玩/停电但已有角色入侵」读档后会立刻跳杀，
+// 「入侵过渡/失败但没有入侵者」结算画面拿不到角色。合法存档不受影响。
+void testStateActorConsistency() {
+    GameWorld world;                               // 被测世界
+    world.startNight(1, 42);                       // 第 1 夜（只有 GPT）
+    world.update(1.f);                             // 推进 1 秒
+    std::ostringstream s;                          // 内存存档
+    require(world.saveGame(s), "Save failed");     // 写档
+    const std::string base = s.str();              // 合法存档
+    const float powerBefore = world.snapshot().power; // 记录当前电量
+    auto tryLoad = [&](const std::string& data, const char* message) {
+        std::istringstream in(data);               // 坏档读流
+        require(!world.loadGame(in), message);     // 必须拒绝
+        require(world.snapshot().power == powerBefore, "Failed load modified the active night"); // 当前局不变
+    };
+
+    // Playing(1) 但 GPT 已入侵（reachedPlayer=1，门口停留计时 0）。
+    std::string invaded = base;                    // 拷贝合法档
+    const auto headerEnd = invaded.find('\n');     // 首行魔数结尾
+    invaded.replace(0, headerEnd, "SAVEGAME_V3");  // 保持魔数
+    const auto statePos = invaded.find('\n') + 1;  // 第二行开头是顶层状态
+    invaded[statePos] = '1';                       // 状态=Playing
+    tryLoad(replaceActorLine(invaded, "0 1 0 0 0 ", "0 1 4 1 1 6 0"),
+            "Playing save with an already-invaded actor accepted");
+
+    // PowerOutage(2) 同样不允许已入侵角色。
+    std::string outageInvaded = invaded;           // 拷贝
+    outageInvaded[statePos] = '2';                 // 状态=PowerOutage
+    tryLoad(replaceActorLine(outageInvaded, "0 1 0 0 0 ", "0 1 4 1 1 6 0"),
+            "Outage save with an already-invaded actor accepted");
+
+    // Jumpscare(3) 但没有任何角色入侵 → 结算画面没有入侵者。
+    std::string jumpscareNoIntruder = base;        // 拷贝合法档
+    jumpscareNoIntruder[statePos] = '3';           // 状态=Jumpscare
+    tryLoad(jumpscareNoIntruder, "Jumpscare save without an intruder accepted");
+
+    // GameOver(4) 同样必须有入侵者。
+    std::string gameOverNoIntruder = base;         // 拷贝合法档
+    gameOverNoIntruder[statePos] = '4';            // 状态=GameOver
+    tryLoad(gameOverNoIntruder, "GameOver save without an intruder accepted");
+
+    // 合法的 Jumpscare 档（状态 3 + GPT 已入侵 + 过渡计时 3 秒）必须能读。
+    std::string validJumpscare = replaceActorLine(invaded, "0 1 0 0 0 ", "0 1 4 1 1 6 0");
+    validJumpscare[statePos] = '3';                // 状态=Jumpscare
+    // 第二行第 5 个字段是 jumpscareTimer_，把 0 改成 3。
+    const auto line2 = validJumpscare.find('\n', statePos) + 1; // 第三行（防御行）开头
+    const auto line2End = validJumpscare.find('\n', line2);     // 防御行结尾
+    std::string defenseLine = validJumpscare.substr(line2, line2End - line2); // 防御行
+    // 防御行格式：leftDoor rightDoor leftDetect rightDetect jumpscareTimer dsWasHumming dsWasCrawling paused
+    // 第 5 个字段（下标 4）是 jumpscareTimer_。
+    int field = 0;                                 // 字段计数
+    for (std::size_t i = 0; i < defenseLine.size(); ++i) {
+        if (defenseLine[i] == ' ') { ++field; continue; }
+        if (field == 4 && defenseLine[i] == '0') { defenseLine[i] = '3'; break; }
+    }
+    validJumpscare.replace(line2, line2End - line2, defenseLine); // 写回
+    GameWorld restored;                            // 新世界
+    std::istringstream good(validJumpscare);       // 合法档读流
+    require(restored.loadGame(good), "Valid Jumpscare save rejected"); // 必须能读
+    require(restored.snapshot().state == GameState::Jumpscare &&
+            restored.snapshot().intruderId == 0, "Valid Jumpscare save lost state"); // 状态与入侵者一致
+}
 } // namespace
 
 int main() {
@@ -684,6 +746,7 @@ int main() {
         testCustomSaveRoundtrip(); // 测试 10
         testCorruptSavesRejected(); // 测试 11
         testSnapshotFields();    // 测试 12
+        testStateActorConsistency(); // 测试 13
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）

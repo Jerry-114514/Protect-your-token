@@ -1,4 +1,4 @@
-"""Build Windows x64 and offline web release assets with 64-bit Windows Python 3.12."""
+"""Build Windows x64 and offline web release assets with 64-bit Windows Python (3.12 or earlier; msilib was removed in 3.13)."""
 import argparse
 import uuid
 import zipfile
@@ -8,7 +8,7 @@ import msilib as msi
 from msilib import schema, sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.08"
+VERSION = "1.1"
 PORTRAITS = [Path("art/portraits", name + ".jpg")
              for name in ("Claude", "DeepSeek", "DouBao", "GPT", "QWen")]
 BINARIES = ["RiceWatch.exe", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"]
