@@ -1,4 +1,4 @@
-# 保卫大白饭 1.08
+# 保卫大白饭 1.1
 
 桌面版与网页版共用 `art/portraits` 下的五张角色原图，发布时请保留此目录。自定义名单、监控和入侵画面按角色显示对应形象；Claude 分身在对局中使用 Claude 的名字和原图；配置时仍可用 SubClaude 单独选择分身。
 
@@ -8,9 +8,16 @@ Windows 桌面版请双击本目录的 **RiceWatch.exe**，三个配套 DLL 请�
 
 首页选择剧情或自定义模式，再选择新游戏或继续。第五夜通关或在自定义模式的进度选择页输入 **114514** 解锁；可以使用键盘或屏幕数字键。P 打开暂停菜单，可以手动保存或保存退出。右上角设置可改键。剧情胜利时自动记录章节。桌面存档位于 Windows 当前用户的 %LOCALAPPDATA%/RiceWatch，剧情与自定义各有一个存档槽。
 
-## 1.08 下载与在线游玩
+## 1.1 下载与在线游玩
 
-在 [GitHub Release](https://github.com/Jerry-114514/Protect-your-token/releases/tag/v1.08) 下载 Windows x64 安装包，安装后从开始菜单启动 Protect Your Token。也可以[在线游玩](https://jerry-114514.github.io/Protect-your-token/)，或下载 Release 中的 Web.zip，完整解压后打开 index.html。
+在 [GitHub Release](https://github.com/Jerry-114514/Protect-your-token/releases/tag/v1.1) 下载 Windows x64 安装包（`.msi`，按用户安装无需管理员），安装后从开始菜单启动 Protect Your Token。也可以下载 Release 中的 `Protect-Your-Token-1.1-Web.zip`，完整解压后用浏览器打开 index.html 离线游玩。
+
+### 1.1 更新内容
+
+- **后端存档校验**：拒绝「游玩/停电却已有角色入侵」「入侵过渡/失败却无入侵者」的矛盾坏档，新增回归测试 13。SAVEGAME_V3 格式不变，合法存档照常读取。
+- **桌面版**：显示 DeepSeek 哼唱倒计时与管道爬行进度、低电量（<25%）警告；暂停菜单新增「读取存档」；结束页新增「重试本夜」/「调整自定义参数」；单帧 dt 钳制 0.25 秒防止卡顿后快进。
+- **网页版**：门/检测键位统一到桌面默认 **A/D 门、Q/E 检测**（原 Q/E 门、A/D 检测），同步更新全部键位提示与帮助；单帧 dt 钳制 0.25 秒。
+- **验证**：13/13 后端回归测试通过；原生/wasm 跨端一致性 PASS（57 事件、序列化状态与 RNG 完全一致）。
 
 ## 1.07 网页与桌面规则统一
 
