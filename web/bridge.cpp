@@ -38,6 +38,7 @@ val snapshot(){
     FIELD(powerSurgeTimer);FIELD(cameraStaticTimer);
     FIELD(endlessMode);FIELD(endlessElapsed);FIELD(endlessLevel);FIELD(endlessScore);
     FIELD(endlessMultiplier);FIELD(modifierMask);
+    FIELD(tutorialActive);FIELD(tutorialStep);
 #undef FIELD
     auto actors=val::array();
     const char* types[]={"GPT","Claude","Qwen","DouBao","DeepSeek","FakeClaude","Gemini"};
@@ -74,7 +75,7 @@ val events(){
                          "DoorSound","CameraNoise","Noise","DeepSeekHumming","DeepSeekCrawling","DeepSeekNeutralized",
                          "AnimatronicRepelled","AchievementUnlocked",
                          "GeminiDecoy","PowerSurge","CameraStatic","VentNoise",
-                         "PowerSurgeEnded","PowerResupply","EndlessLevelUp"};
+                         "PowerSurgeEnded","PowerResupply","EndlessLevelUp","TutorialStep"};
     auto result=val::array();
     for(const auto& e:world.drainEvents()){
         auto item=val::object();item.set("type",std::string(names[static_cast<int>(e.type)]));

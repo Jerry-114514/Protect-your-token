@@ -3206,6 +3206,7 @@ body.camera-on .steam { animation-play-state: paused; }
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <span class="start-tip">守到早上 6:00，token 还在，就算赢。</span>
+          <button class="ghost-btn" id="startTutorialBtn" type="button" style="margin-top:8px">教学夜（Night 0）· 逐步学会门/检测/监控/省电</button>
         </div>
         </section>
 
@@ -3869,6 +3870,7 @@ const refs = {
   startKeys: document.querySelector('.start-keys'),
   startRoster: $('startRoster'),
   startBtn: $('startBtn'),
+  startTutorialBtn: $('startTutorialBtn'),
   retryBtn: $('retryBtn'),
   backBtn: $('backBtn'),
   endMark: $('endMark'),
@@ -4096,6 +4098,13 @@ function setSelectedNight(night) {
 const PROGRESS_KEY = 'protectYourToken.progress.v1';
 const STATS_KEY = 'protectYourToken.stats.v1';
 const SCORES_KEY = 'protectYourToken.scores.v1';
+const TUTORIAL_HINTS = [
+  '教学 1/5：按左门键（A）开关一次左门——关着的门能挡住门口的 AI。',
+  '教学 2/5：按左检测键（Q）开启检测——它只报警不拦截。',
+  '教学 3/5：按监控键（C）打开监控——能看到各房间，但持续耗电。',
+  '教学 4/5：关掉监控、把左门恢复开启——设备按需使用。',
+  '教学 5/5：自由守夜到 6 点。提示：监控盯住 GPT 它就不动。'
+];
 // 生涯档案写盘：把后端 TOKEN_STATS_V1 文本存入 localStorage（独立于对局存档）。
 function persistStats() {
   try { localStorage.setItem(STATS_KEY, backend.saveStats()); } catch { /* 存储不可用时仅本会话有效 */ }
@@ -4286,6 +4295,15 @@ function startNight(night = 1) {
   window.setTimeout(() => {
     if (engine.state === 'Playing' && !engine.paused) toast('12:00 AM · 用户已入睡');
   }, 500);
+}
+
+function startTutorialNight() {
+  sound.init(); sound.play('click');
+  engine.startNight(0);
+  setMode('level');
+  resetRunUI();
+  addLog('教学夜开始 · 跟随提示逐步操作', 'good');
+  render(true);
 }
 
 function startCustomNight() {
@@ -4551,6 +4569,11 @@ function consumeEvents() {
         toast(`无尽难度 Lv.${event.room}`);
         sound.play('alert');
         break;
+      case 'TutorialStep':
+        addLog(TUTORIAL_HINTS[event.room] || '教学阶段推进', 'good');
+        toast(TUTORIAL_HINTS[event.room] || '教学阶段推进');
+        sound.play('good');
+        break;
       default:
         break;
     }
@@ -4800,6 +4823,7 @@ function renderHUD(snap) {
   refs.riceState.textContent = snap.state === 'GameOver' || snap.state === 'Jumpscare' ? '失守' : '安全';
   refs.riceState.style.color = snap.state === 'GameOver' || snap.state === 'Jumpscare' ? 'var(--coral)' : '';
   refs.officeHint.textContent =
+    snap.tutorialActive ? (TUTORIAL_HINTS[snap.tutorialStep] || '教学进行中') :
     snap.state === 'PowerOutage' ? '所有系统离线' :
     snap.powerSurgeTimer > 0 ? `电涌！耗电翻倍 ${snap.powerSurgeTimer.toFixed(1)}s` :
     snap.deepSeekCrawling ? '管道里有动静' :
@@ -4808,7 +4832,7 @@ function renderHUD(snap) {
     snap.leftDoorAI || snap.rightDoorAI ? '门口有动静' :
     lowPower ? 'token 不足' : '一切安静';
 
-  refs.footMode.textContent = snap.customMode ? '自定义值守' : snap.night === 5 ? '高风险值守' : '普通值守';
+  refs.footMode.textContent = snap.tutorialActive ? '教学夜' : snap.endlessMode ? `无尽 Lv.${snap.endlessLevel}` : snap.customMode ? '自定义值守' : snap.night === 5 ? '高风险值守' : '普通值守';
   refs.footHint.textContent =
     snap.state === 'PowerOutage' ? '等待 06:00 AM' :
     snap.deepSeekHumming ? '监控寻找 DeepSeek' :
@@ -5028,6 +5052,7 @@ function bindUI() {
   refs.startCustomBtn.addEventListener('click', startCustomNight);
   refs.startEndlessBtn.addEventListener('click', startEndlessNight);
   refs.startBtn.addEventListener('click', () => startNight());
+  refs.startTutorialBtn.addEventListener('click', startTutorialNight);
   refs.retryBtn.addEventListener('click', afterNight);
   refs.backBtn.addEventListener('click', openBriefing);
   refs.lossSkip.addEventListener('click', finishLoss);

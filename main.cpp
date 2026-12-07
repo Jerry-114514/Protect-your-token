@@ -54,6 +54,7 @@ const char* eventName(GameEventType t) {
     case GameEventType::PowerSurgeEnded:    return "PowerSurgeEnded";     // 电涌结束（1.2 第三步）
     case GameEventType::PowerResupply:      return "PowerResupply";       // 无尽电量补给
     case GameEventType::EndlessLevelUp:     return "EndlessLevelUp";      // 无尽难度升级
+    case GameEventType::TutorialStep:       return "TutorialStep";        // 教学阶段推进（1.2 第四步）
     }
     return "?"; // 兜底
 }

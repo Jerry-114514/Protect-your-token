@@ -35,6 +35,7 @@ void GameWorld::beginNight() {
     nightStats_ = NightStats{};                 // 本夜统计清零（完整开局 → statsValid=true）
     endless_.deactivate();                      // 无尽状态默认关闭（由 startEndlessNight 激活）
     modifiers_ = 0;                             // 修饰器默认无（由开局函数设置）
+    tutorial_.deactivate();                     // 教学状态默认关闭（由 startNight(0) 激活）
 }
 
 // 应用挑战修饰器（1.2 第三步）：低电量减半。禁用检测在 handleCommand 拦截；
@@ -49,14 +50,27 @@ void GameWorld::applyModifiers(std::uint32_t mask) {
 }
 
 // 故事模式开局：重置所有子系统到第 night 夜的初始状态。
+// night == 0 为教学夜（1.2 第四步）：只有 GPT、低难度、脚本引导。
 void GameWorld::startNight(int night) {
     customMode_ = false;                        // 不是自定义模式
     totalPower_ = 100.f;                        // 总电量 100
-    night_ = std::max(1, std::min(night, 5));   // 夜数夹在 1..5
+    night_ = std::max(0, std::min(night, 5));   // 夜数夹在 0..5（0 = 教学夜）
     beginNight();                               // 公共复位
     power_.reset();                             // 满电
-    ai_.reset(night_);                          // 按夜数创建玩偶（含分身彩蛋）
-    eventsNight_.reset(nightSeed_, true, night_); // 故事模式启用随机夜间事件（第 1 夜教学夜豁免持续型）
+    if (night_ == 0) {
+        // 教学夜：只上 GPT，低 aggression，无随机事件，激活引导。
+        CustomModeSettings roster;              // 教学阵容
+        for (int i = 0; i < kAnimatronicCount; ++i) roster.ai[i].enabled = false;
+        roster.ai[static_cast<int>(AnimatronicType::GPT)].enabled = true; // 只有 GPT
+        ai_.reset(roster);                      // 创建 GPT
+        ai_.setAggression(0.3f);                // 温和难度
+        tutorial_.reset();                      // 激活教学引导
+        eventsNight_.reset(nightSeed_, false);  // 教学夜无随机事件
+        emit(GameEventType::TutorialStep, -1, 0); // 发第 0 步提示
+    } else {
+        ai_.reset(night_);                      // 按夜数创建玩偶（含分身彩蛋）
+        eventsNight_.reset(nightSeed_, true, night_); // 故事模式启用随机夜间事件（第 1 夜豁免持续型）
+    }
 }
 
 // 输入作弊码：只有 "114514" 能解锁自定义模式。
@@ -156,6 +170,9 @@ void GameWorld::triggerJumpscare(int animatronicId) {
 // 处理玩家命令：只有 Playing 状态才响应，其余状态一律忽略。
 void GameWorld::handleCommand(const Command& cmd) {
     if (state_ != GameState::Playing || paused_) return; // 非游玩状态或暂停时不响应
+
+    // 教学夜：命令应用前捕获前置快照，供阶段目标「命令前 vs 命令后」对比（1.2 第四步）。
+    if (tutorial_.active()) tutorial_.captureBefore(snapshot());
 
     switch (cmd.type) {
     case CommandType::ToggleLeftDoor:
@@ -319,9 +336,17 @@ void GameWorld::advanceStep() {
             // 无尽模式不天亮结算（1.2 第三步）：继续推进直到入侵。
             state_ = GameState::Victory;     // 切到胜利
             if (!customMode_ && night_ == 5) customUnlocked_ = true; // 第 5 夜解锁自定义
-            settleNightStats();              // 夜末统计合并 + 成就判定（读档夜跳过）
+            // 教学夜（night 0）胜利不计生涯、不判成就（1.2 第四步）。
+            if (!tutorial_.active()) settleNightStats(); // 夜末统计合并 + 成就判定
             emit(GameEventType::Victory);    // 发胜利事件
             return;                          // 本步结束
+        }
+
+        // 教学夜引导推进：对比快照判定阶段目标，完成则发 TutorialStep（1.2 第四步）。
+        if (tutorial_.active()) {
+            const auto snapNow = snapshot(); // 当前快照
+            if (tutorial_.update(snapNow))   // 判定是否进阶
+                emit(GameEventType::TutorialStep, -1, tutorial_.step()); // 发新阶段提示
         }
 
         const int watchedRoom = cameras_.isOpen() ? cameras_.current() : -1; // 摄像头正对房间
@@ -422,6 +447,8 @@ GameSnapshot GameWorld::snapshot() const {
     s.endlessScore = endless_.score();        // 无尽当前分数
     s.endlessMultiplier = endless_.multiplier(); // 难度系数
     s.modifierMask = modifiers_;              // 挑战修饰器掩码
+    s.tutorialActive = tutorial_.active();    // 教学夜标记（1.2 第四步）
+    s.tutorialStep = tutorial_.step();        // 教学阶段号
     return s;                                 // 返回快照
 }
 
@@ -470,6 +497,7 @@ bool GameWorld::saveGame(std::ostream& output) const {
     eventsNight_.saveState(out);              // 夜间事件状态 + 独立 RNG（V4 尾段）
     endless_.saveState(out);                  // 无尽状态 + 配置（V4 尾段，1.2 第三步）
     out << modifiers_ << '\n';                // 挑战修饰器掩码
+    tutorial_.saveState(out);                 // 教学夜状态（V4 尾段，1.2 第四步）
     if (!out) return false;
     const std::string data = out.str();
     return static_cast<bool>(output.write(data.data(), static_cast<std::streamsize>(data.size())));
@@ -490,6 +518,8 @@ bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     loaded.power_.setModifierDrainFactor((loaded.modifiers_ & ModifierDoubleDrain) ? 2.0 : 1.0);
     // 无尽读档后恢复难度对应的 AI 激进度。
     if (loaded.endless_.active()) loaded.ai_.setAggression(loaded.endless_.aggression());
+    // 教学夜读档后恢复温和难度。
+    if (loaded.tutorial_.active()) loaded.ai_.setAggression(0.3f);
     *this = std::move(loaded);
     return true;
 }
@@ -512,7 +542,7 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
     // 先读顶层字段中的无尽标记不可行（无尽状态在尾段），故时钟上限校验放到读尾段之后：
     // 这里只校验与无尽无关的字段；nightElapsed/currentHour 的一致性在后面按模式分别校验。
     if (state < static_cast<int>(GameState::NightIntro) || state > static_cast<int>(GameState::Victory) ||
-        night_ < 1 || night_ > 5 || (customMode_ && (night_ != 5 || !customUnlocked_)) ||
+        night_ < 0 || night_ > 5 || (customMode_ && (night_ != 5 || !customUnlocked_)) ||
         !std::isfinite(totalPower_) || totalPower_ < 0.f || totalPower_ > 1000000.f ||
         !std::isfinite(nightElapsed_) || nightElapsed_ < 0.f ||
         !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
@@ -528,10 +558,15 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
         if (!endless_.loadState(in)) return false;     // 无尽状态读失败/非法
         if (!(in >> modifiers_)) return false;         // 修饰器掩码读失败
         if ((modifiers_ & ~ModifierAll) != 0) return false; // 未知修饰器位拒绝
+        if (!tutorial_.loadState(in)) return false;    // 教学夜状态读失败/非法
+        // 教学夜标记与夜数一致性：night 0 必须 tutorialActive，反之亦然。
+        if ((night_ == 0) != tutorial_.active()) return false;
     } else {
         eventsNight_.reset(0, false);         // V1/V2/V3 旧档：无事件状态（清零、关闭）
         endless_.deactivate();                // 旧档无无尽状态
         modifiers_ = 0;                       // 旧档无修饰器
+        tutorial_.deactivate();               // 旧档无教学状态
+        if (night_ == 0) return false;        // 旧档不可能有教学夜
     }
     in >> std::ws;
     if (in.bad() || !in.eof()) return false;

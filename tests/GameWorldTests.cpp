@@ -1481,6 +1481,83 @@ void testEndlessSaveRoundtrip() {
     require(world.saveGame(c) && restored.saveGame(d) && c.str() == d.str(),
             "Endless state diverged after load"); // 完全一致
 }
+// —— 1.2 第四步：教学夜（Night 0）——
+
+// 测试 33：教学夜开局与脚本引导——night 0 合法、只有 GPT、教程阶段推进、
+// 完成各阶段目标后收到 TutorialStep 事件、最终胜利不解锁自定义/不计生涯。
+void testTutorialNight() {
+    GameWorld world;                               // 被测世界
+    world.startNight(0, 42);                       // 教学夜（Night 0）
+    auto s = world.snapshot();                     // 初始快照
+    require(s.night == 0, "Tutorial night must be 0"); // 夜数 0
+    require(s.tutorialActive, "Snapshot missing tutorialActive"); // 教程标记
+    require(s.tutorialStep == 0, "Tutorial must start at step 0"); // 从第 0 步开始
+    require(s.animatronics.size() == 1 &&
+            s.animatronics.front().type == AnimatronicType::GPT,
+            "Tutorial roster must be GPT only"); // 只有 GPT
+    require(hasEvent(world.drainEvents(), GameEventType::TutorialStep, -1),
+            "Missing initial TutorialStep event"); // 开局发第 0 步提示（room=0）
+
+    // 第 0 步目标：开关一次左门 → 进入第 1 步。
+    world.handleCommand({CommandType::ToggleLeftDoor});
+    world.update(1.f / 32.f);                      // 推进一步让判定生效
+    require(world.snapshot().tutorialStep == 1, "Door toggle did not advance tutorial"); // 进阶
+    require(hasEvent(world.drainEvents(), GameEventType::TutorialStep, -1),
+            "Missing step-1 TutorialStep event"); // 第 1 步提示
+
+    // 第 1 步目标：开一次检测 → 第 2 步。
+    world.handleCommand({CommandType::ToggleLeftDetect});
+    world.update(1.f / 32.f);
+    require(world.snapshot().tutorialStep == 2, "Detect toggle did not advance tutorial");
+
+    // 第 2 步目标：开监控 → 第 3 步。
+    world.handleCommand({CommandType::OpenCamera});
+    world.update(1.f / 32.f);
+    require(world.snapshot().tutorialStep == 3, "Camera open did not advance tutorial");
+
+    // 第 3 步目标：关监控并关左门（省电教学）→ 第 4 步（自由守夜到 6 点）。
+    world.handleCommand({CommandType::CloseCamera});
+    world.handleCommand({CommandType::ToggleLeftDoor}); // 左门回到开
+    world.update(1.f / 32.f);
+    require(world.snapshot().tutorialStep == 4, "Cleanup did not advance tutorial");
+
+    // 第 4 步：守到 6 点胜利。教学夜 GPT 温和（低 aggression），开门也可能被入侵，
+    // 这里用监控冻结 GPT 保证通关（教学允许用监控）。
+    world.handleCommand({CommandType::OpenCamera});
+    world.handleCommand({CommandType::SelectCamera, 0});
+    for (int tick = 0; tick < 400 * 32; ++tick) {
+        world.update(1.f / 32.f);
+        world.drainEvents();
+        if (world.snapshot().state == GameState::Victory ||
+            world.snapshot().state == GameState::GameOver) break;
+    }
+    require(world.snapshot().state == GameState::Victory, "Tutorial did not reach dawn"); // 通关
+    require(!world.customModeUnlocked(), "Tutorial victory unlocked custom mode"); // 不解锁自定义
+    require(world.snapshot().lifetime.nightsWon == 0, "Tutorial win counted in lifetime"); // 不计生涯
+}
+
+// 测试 34：教学夜存档往返——night 0 的 V4 档可读回，教程阶段恢复；
+// 教学夜不写章节存档语义（读档后仍 tutorialActive）。
+void testTutorialSaveRoundtrip() {
+    GameWorld world;                               // 被测世界
+    world.startNight(0, 42);                       // 教学夜
+    world.handleCommand({CommandType::ToggleLeftDoor}); // 推进到第 1 步
+    world.update(1.f / 32.f);
+    require(world.snapshot().tutorialStep == 1, "Setup step failed");
+    std::ostringstream save;                       // 内存存档
+    require(world.saveGame(save), "Tutorial save failed"); // 写档
+    GameWorld restored;                            // 新世界
+    std::istringstream in(save.str());             // 读流
+    require(restored.loadGame(in), "Tutorial load failed"); // 读档
+    const auto a = world.snapshot(), b = restored.snapshot(); // 两侧快照
+    require(b.night == 0 && b.tutorialActive && b.tutorialStep == a.tutorialStep,
+            "Tutorial state not restored"); // 教程状态一致
+    world.update(30.f);                            // 原世界继续
+    restored.update(30.f);                         // 读档世界继续
+    std::ostringstream c, d;                       // 两侧再存档
+    require(world.saveGame(c) && restored.saveGame(d) && c.str() == d.str(),
+            "Tutorial state diverged after load"); // 完全一致
+}
 } // namespace
 
 int main() {
@@ -1519,6 +1596,8 @@ int main() {
         testEndlessScoring();    // 测试 30
         testScoreBoardPersistence(); // 测试 31
         testEndlessSaveRoundtrip(); // 测试 32
+        testTutorialNight();     // 测试 33
+        testTutorialSaveRoundtrip(); // 测试 34
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）

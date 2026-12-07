@@ -23,7 +23,7 @@
 namespace fs = std::filesystem;
 using Scan = sf::Keyboard::Scancode;
 using Cmd = CommandType;
-enum class Page { Home, Slot, Setup, Play, Pause, Keys, End, Migration };
+enum class Page { Home, Slot, Setup, Play, Pause, Keys, End, Migration, Briefing };
 const std::array<Scan,9> defaults{Scan::A,Scan::D,Scan::Q,Scan::E,Scan::Space,Scan::Left,Scan::Right,Scan::B,Scan::P};
 const std::array<std::string,9> actions{"左门","右门","左侧探测","右侧探测","监控开关","上一镜头","下一镜头","扣铁盆","暂停 / 继续"};
 const std::array<std::string,5> rooms{"开放办公区","打印间","北侧走廊","茶水间","门厅"};
@@ -115,11 +115,35 @@ class Desktop {
     int bind=-1, field=-1;
     std::string input, cheat, note, signal;
     std::vector<Button> buttons;
+    // —— 1.2 第四步：表现层增强状态 ——
+    bool soundOn=true;                 // 声音开关（设置页可切，持久化到 sound.txt）
+    bool mapOpen=false;                // 摄像头地图视图开关（游玩页 M 键/按钮）
+    int pendingNight=1;                // 简报后将要开始的夜数
+    std::vector<float> powerHistory;   // 电量消耗曲线采样（每 2 秒一个点）
+    float lastSample=0.f;              // 上次采样时刻
+    std::string tutorialHint;          // 教学提示文案（最近一条 TutorialStep）
     void go(Page next){buttons.clear();page=next; field=bind=-1;note.clear();input.clear();cheat.clear();clock.restart();}
     fs::path slot() const{return dir/(custom?"custom.sav":"story.sav");}
     void progress(){if(!store(dir/"progress.txt",[&](auto& out){return world.saveProgress(out);}))note="解锁进度写入失败";}
     void stats(){if(!store(dir/"stats.txt",[&](auto& out){return world.saveStats(out);}))note="生涯统计写入失败";}
     void scores(){if(!store(dir/"scores.txt",[&](auto& out){return world.saveScores(out);}))note="最高分榜写入失败";}
+    void writeSound(){store(dir/"sound.txt",[&](auto& out){out<<soundOn;return bool(out);});}
+    // 开始一局前先进简报页（1.2 第四步）：展示本夜阵容与提示，确认后开局。
+    void brief(int night){pendingNight=night;powerHistory.clear();lastSample=0.f;go(Page::Briefing);}
+    void launchPending(){
+        world.startNight(pendingNight);signal.clear();tutorialHint.clear();
+        powerHistory.clear();lastSample=0.f;go(Page::Play);
+    }
+    // 教学提示文案表（与逻辑层 kTutorialStages 对应）。
+    static const char* tutorialText(int step){
+        switch(step){
+        case 0:return "教学 1/5：按左门键开关一次左门——关着的门能挡住门口的 AI。";
+        case 1:return "教学 2/5：按左检测键开启检测——它只报警不拦截。";
+        case 2:return "教学 3/5：按监控键打开监控——能看到各房间，但持续耗电。";
+        case 3:return "教学 4/5：关掉监控、把左门恢复开启——设备按需使用。";
+        default:return "教学 5/5：自由守夜到 6 点。提示：监控盯住 GPT 它就不动。";
+        }
+    }
     // 成就解锁提示（最近一条，结算页与游玩页展示）。
     std::string achievementNote;
     bool save(){bool ok=store(slot(),[&](auto& out){return world.saveGame(out);});note=ok?"本模式进度已保存":"存档写入失败";return ok;}
@@ -148,7 +172,7 @@ class Desktop {
     }
     void newGame(){
         if(custom){if(!world.customModeUnlocked()){note="通关剧情第 5 夜，或在此输入解锁码";return;}go(Page::Setup);}
-        else {world.startNight(1);signal.clear();go(Page::Play);}
+        else brief(1); // 剧情新游戏先进简报（1.2 第四步）
     }
     void writeKeys(const std::array<Scan,9>& changed){
         if(store(dir/"keys.txt",[&](auto& out){for(auto k:changed)out<<static_cast<int>(k)<<' ';return bool(out);}))keys=changed;
@@ -234,13 +258,98 @@ class Desktop {
         cheat+=c;note.clear();
         if(cheat.size()==6)submitCode();
     }
+    // 夜前简报过场（1.2 第四步）：展示本夜阵容、机制提示与教学目标，确认后开局。
+    void briefing(){
+        const int n=pendingNight;
+        text(55,120,n==0?"教学夜 · Night 0":"第 "+std::to_string(n)+" 夜 · 夜前简报",26,mint);
+        // 本夜登场阵容（按故事模式推进规则）。
+        const int count=n==0?1:std::min(n,5);
+        text(55,170,"本夜登场",20,mint);
+        for(int i=0;i<count;++i){
+            portrait(static_cast<AnimatronicType>(i),55+90.f*i,200,64);
+            text(55+90.f*i,270,animatronicName(static_cast<AnimatronicType>(i)),13);
+        }
+        if(n>=5){portrait(AnimatronicType::Gemini,55+90.f*5,200,64);text(55+90.f*5,270,"Gemini 3.5 Pro",13);}
+        // 机制提示。
+        const char* tips[]={
+            "GPT 走右门，被监控盯着就不动。",
+            "Claude 走左门，节奏稳定，门是唯一答案。",
+            "Qwen 走右门，和 GPT 一起挤右边。",
+            "DouBao 解封后冲刺左门，监控可减缓解封。",
+            "DeepSeek 哼歌时找到它扣铁盆，否则走管道不可拦截。",
+            "Gemini 在监控里放假影，用检测甄别真身。"
+        };
+        for(int i=0;i<count&&i<6;++i)text(55,320+24.f*i,tips[i],15);
+        if(n>=5)text(55,320+24.f*5,tips[5],15);
+        if(n==0)text(55,480,"教学夜将逐步引导你使用门、检测、监控与省电。",17,mint);
+        else text(55,480,"守到早上 6 点，token 还在，就算赢。",17,mint);
+        button(55,520,200,"开始值守",[this]{launchPending();});
+        button(270,520,120,"返回",[this]{go(Page::Slot);});
+    }
+    // 摄像头地图视图（1.2 第四步）：5 个机位缩略 + 每个房间的目标数与告警色。
+    void cameraMap(const GameSnapshot& s){
+        text(580,146,"摄像头地图",22,mint);
+        for(int cam=0;cam<CameraSystem::kCameraCount;++cam){
+            const float x=580+(cam%3)*120.f, y=180+(cam/3)*130.f;
+            int occupants=0; bool alert=false;
+            for(const auto& a:s.animatronics)if(a.room==cam){
+                if(a.type==AnimatronicType::DeepSeek && !s.deepSeekHumming)continue;
+                ++occupants; if(a.atDoor)alert=true;
+            }
+            if(s.geminiDecoyActive && s.geminiDecoyRoom==cam)++occupants;
+            sf::RectangleShape box({110,120});
+            box.setPosition({x,y});
+            const bool active=s.cameraOpen&&s.currentCamera==cam;
+            box.setFillColor(alert?sf::Color(120,50,45):active?sf::Color(50,90,80):panel);
+            box.setOutlineThickness(active?2.f:1.f);
+            box.setOutlineColor(active?mint:sf::Color(70,90,88));
+            win.draw(box);
+            text(x+8,y+6,"CAM 0"+std::to_string(cam+1),15,mint);
+            text(x+8,y+28,rooms.at(cam),13);
+            text(x+8,y+52,std::to_string(occupants)+" 个目标",14,occupants?sf::Color(255,200,140):paper);
+            if(alert)text(x+8,y+76,"门口告警",13,sf::Color(255,120,110));
+            // 点击机位 → 切到该摄像头（未开则先开）。
+            buttons.push_back({sf::FloatRect({x,y},{110,120}),[this,cam]{
+                if(!world.snapshot().cameraOpen)world.handleCommand({Cmd::OpenCamera});
+                world.handleCommand({Cmd::SelectCamera,cam});
+            }});
+        }
+        text(580,440,"点击机位切换监控 · 再按地图键返回",14);
+    }
+    // 电量消耗曲线（1.2 第四步）：把 powerHistory 画成折线。
+    void powerCurve(const GameSnapshot& s){
+        const float x0=580,y0=470,w=330,h=60;
+        sf::RectangleShape bg({w,h});bg.setPosition({x0,y0});bg.setFillColor(sf::Color(28,42,42));win.draw(bg);
+        text(x0,y0-18,"电量曲线",14,mint);
+        if(powerHistory.size()>=2){
+            const float maxP=std::max(1.f,s.totalPower);
+            sf::VertexArray line(sf::PrimitiveType::LineStrip,powerHistory.size());
+            for(std::size_t i=0;i<powerHistory.size();++i){
+                const float px=x0+w*i/(powerHistory.size()-1);
+                const float py=y0+h-(powerHistory[i]/maxP)*h;
+                line[i].position={px,py};line[i].color=mint;
+            }
+            win.draw(line);
+        }
+    }
     void play(){
         auto s=world.snapshot();
-        text(55,106,(s.customMode?"自定义夜":"剧情  ·  第 "+std::to_string(s.night)+" 夜")+"      "+std::to_string(s.hour?s.hour:12)+":"+std::to_string(100+int(s.nightElapsed)%60).substr(1)+" AM      电量 "+decimal(s.power)+" / "+decimal(s.totalPower),22,mint);
+        // 电量曲线采样：每 2 秒记一个点（1.2 第四步）。
+        if(s.nightElapsed-lastSample>=2.f){powerHistory.push_back(s.power);lastSample=s.nightElapsed;
+            if(powerHistory.size()>180)powerHistory.erase(powerHistory.begin());}
+        const std::string modeLabel=s.tutorialActive?"教学夜":s.endlessMode?"无尽  Lv."+std::to_string(s.endlessLevel):s.customMode?"自定义夜":"剧情  ·  第 "+std::to_string(s.night)+" 夜";
+        text(55,106,modeLabel+"      "+std::to_string(s.hour?s.hour:12)+":"+std::to_string(100+int(s.nightElapsed)%60).substr(1)+" AM      电量 "+decimal(s.power)+" / "+decimal(s.totalPower),22,mint);
         bool camera=s.cameraOpen && s.currentCamera>=0;
         int variant=int(s.leftDoorClosed)+2*int(s.rightDoorClosed);
         bool outage=s.state==GameState::PowerOutage;
         picture({{camera?600:0,350*(camera?s.currentCamera:variant)},{600,350}},55,146,.84f,outage?sf::Color(74,85,99):sf::Color::White);
+        // 摄像头地图视图（1.2 第四步）：mapOpen 时右侧画 5 机位缩略，否则画常规信息。
+        if(mapOpen){cameraMap(s);powerCurve(s);
+            for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
+            button(55,560,162,"返回值班室",[this]{mapOpen=false;});
+            if(s.tutorialActive)text(55,530,tutorialText(s.tutorialStep),15,mint);
+            return;
+        }
         text(580,146,camera?"CAM 0"+std::to_string(s.currentCamera+1)+"  "+rooms.at(s.currentCamera):"值班室",24,mint);
         if(camera){
             int count=0;
@@ -276,11 +385,16 @@ class Desktop {
         if(s.powerSurgeTimer>0.f)
             text(580,427,"电涌！耗电翻倍  "+decimal(s.powerSurgeTimer)+" 秒",18,sf::Color(255,120,110));
         text(580,405,outage?"电力耗尽":s.state==GameState::Jumpscare?"入侵警报":s.deepSeekHumming?"听到哼唱，检查监控":signal,17,mint);
+        // 教学提示（1.2 第四步）：教学夜在底部显示当前阶段引导。
+        if(s.tutorialActive)text(55,530,tutorialText(s.tutorialStep),15,mint);
+        // 无尽模式 HUD：存活/分数/系数。
+        if(s.endlessMode)text(580,447,"存活 "+decimal(s.endlessElapsed)+"s   分数 "+decimal(s.endlessScore)+"   ×"+decimal(s.endlessMultiplier),15,mint);
         for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
+        button(55,560,162,"摄像头地图",[this]{mapOpen=true;});
     }
     void draw(){
         buttons.clear();win.clear({19,32,33});
-        const char* titles[]={"保卫大白饭","选择游戏进度","自定义夜","防守终端","游戏暂停","按键设置","值班结束","选择旧存档来源"};
+        const char* titles[]={"保卫大白饭","选择游戏进度","自定义夜","防守终端","游戏暂停","按键设置","值班结束","选择旧存档来源","夜前简报"};
         text(55,40,titles[int(page)],35,mint);
         if(page!=Page::Keys)button(805,42,100,"设置",[this]{previous=page;if(page==Page::Play)world.pause();go(Page::Keys);});
         if(page==Page::Home){
@@ -294,10 +408,12 @@ class Desktop {
                 if(world.startEndlessNight(es,static_cast<std::uint32_t>(std::random_device{}()))){signal.clear();go(Page::Play);}
                 else note="无尽模式开局失败";
             });
+            button(55,270,200,"教学夜",[this]{custom=false;endless=false;brief(0);});
         }else if(page==Page::Slot){
             text(55,155,custom?"自定义模式":"剧情模式",25);
             button(55,225,260,"新游戏",[this]{newGame();});
             button(335,225,260,"继续上一次存档",[this]{load();});
+            if(!custom)button(55,270,260,"教学夜（Night 0）",[this]{brief(0);});
             if(custom&&!world.customModeUnlocked()){
                 text(55,293,"通关第 5 夜，或用键盘、下方数字键输入解锁码",19);
                 button(55,332,260,cheat.empty()?"输入六位解锁码  ▏":cheat+"  ▏",[this]{win.requestFocus();});
@@ -311,6 +427,7 @@ class Desktop {
             button(350,225,280,"1.00  ·   每扇门 0.15 / 秒",[this]{load(LegacyBalance::V100);});
             button(55,320,130,"返回",[this]{go(Page::Slot);});
         }else if(page==Page::Setup)setup();
+        else if(page==Page::Briefing)briefing();
         else if(page==Page::Play)play();
         else if(page==Page::Pause){
             button(55,190,200,"继续值班",[this]{action(8);});
@@ -320,12 +437,16 @@ class Desktop {
         }else if(page==Page::Keys){
             for(int i=0;i<9;++i){float y=115+i*43;text(55,y,actions[i]);text(285,y,"默认   "+keyName(defaults[i]),18);
                 button(535,y,250,i==bind?"请按新键 · Esc 取消":keyName(keys[i]),[this,i]{bind=i;note.clear();});}
+            // 声音开关（1.2 第四步）：桌面用系统提示音，可在此关闭。
+            button(55,500,250,std::string("声音提示  ")+(soundOn?"[开]":"[关]"),[this]{soundOn=!soundOn;writeSound();});
             button(55,535,175,"恢复默认",[this]{bind=-1;writeKeys(defaults);});
             button(250,535,125,"返回",[this]{go(previous);if(page==Page::Play)world.resume();});
         }else{
             auto s=world.snapshot();text(55,170,s.state==GameState::Victory?"06 AM  ·  防守成功":"防守失败",30);
-            if(!custom && s.state==GameState::Victory && s.night<5)
-                button(55,250,200,"进入下一夜",[this,s]{world.startNight(s.night+1);signal.clear();go(Page::Play);});
+            if(!custom && !s.tutorialActive && s.state==GameState::Victory && s.night>=1 && s.night<5)
+                button(55,250,200,"进入下一夜",[this,s]{brief(s.night+1);});
+            if(s.tutorialActive && s.state==GameState::Victory)
+                button(55,250,200,"开始第 1 夜",[this]{brief(1);});
             // 重试本夜：失败重开同一夜，胜利重玩同一夜；自定义夜回到参数设置页。
             if(s.state==GameState::GameOver || (s.state==GameState::Victory && (custom || s.night==5)))
                 button(55,250,200,custom?"调整自定义参数":"重试本夜",[this,s]{
@@ -388,6 +509,7 @@ class Desktop {
                 if(code==Scan::Backspace && !input.empty())input.pop_back();
                 if(code==Scan::Escape){field=-1;note.clear();}
             }else if(page==Page::Play || page==Page::Pause){
+                if(page==Page::Play && code==Scan::M){mapOpen=!mapOpen;return;} // 地图快捷键（1.2 第四步）
                 auto it=std::find(keys.begin(),keys.end(),code);if(it!=keys.end())action(int(it-keys.begin()));
             }
         }
@@ -399,6 +521,7 @@ public:
         std::ifstream progressFile(dir/"progress.txt");world.loadProgress(progressFile);
         std::ifstream statsFile(dir/"stats.txt");world.loadStats(statsFile);
         std::ifstream scoresFile(dir/"scores.txt");world.loadScores(scoresFile);
+        std::ifstream soundFile(dir/"sound.txt");int soundFlag=1;if(soundFile>>soundFlag)soundOn=soundFlag!=0;
         std::ifstream config(dir/"keys.txt");auto saved=defaults;bool valid=true;
         for(auto it=saved.begin();it!=saved.end();++it){int v;if(!(config>>v)||v<0||v>=int(sf::Keyboard::ScancodeCount)){valid=false;break;}*it=Scan(v);if(std::find(saved.begin(),it,*it)!=it){valid=false;break;}}
         if(valid)keys=saved;
@@ -429,15 +552,16 @@ public:
                     if(e.type==GameEventType::VentNoise)signal="管道里传来异响";
                     if(e.type==GameEventType::PowerResupply)signal="电量补给  +"+std::to_string(e.room)+" token";
                     if(e.type==GameEventType::EndlessLevelUp)signal="无尽难度升级  Lv."+std::to_string(e.room);
+                    if(e.type==GameEventType::TutorialStep){tutorialHint=tutorialText(e.room);signal=tutorialHint;}
                     if(e.type==GameEventType::AchievementUnlocked){
                         achievementNote="成就解锁  ·  "+std::string(achievementName(static_cast<AchievementId>(e.room)));
                         signal=achievementNote;stats();
 #ifdef _WIN32
-                        MessageBeep(MB_ICONASTERISK);
+                        if(soundOn)MessageBeep(MB_ICONASTERISK);
 #endif
                     }
 #ifdef _WIN32
-                    if(e.type==GameEventType::DeepSeekHumming || e.type==GameEventType::Noise || e.type==GameEventType::DoorSound)MessageBeep(MB_OK);
+                    if(soundOn && (e.type==GameEventType::DeepSeekHumming || e.type==GameEventType::Noise || e.type==GameEventType::DoorSound))MessageBeep(MB_OK);
 #endif
                 }
                 auto s=world.snapshot();

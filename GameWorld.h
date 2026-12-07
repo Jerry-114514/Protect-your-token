@@ -17,6 +17,8 @@
 // 引入无尽模式与挑战修饰器（1.2 第三步）
 #include "ScoreBoard.h"
 // 引入本地最高分榜（1.2 第三步）
+#include "Tutorial.h"
+// 引入教学夜引导状态机（1.2 第四步）
 
 #include <cstdint>
 // 引入 std::uint32_t
@@ -129,6 +131,7 @@ private:
     EndlessState endless_;    // 无尽模式运行时状态（1.2 第三步）
     ScoreBoard scores_;       // 本地最高分榜（1.2 第三步）
     std::uint32_t modifiers_ = 0; // 本局挑战修饰器掩码（自定义/无尽共用）
+    TutorialState tutorial_;  // 教学夜引导状态（1.2 第四步）
 
     std::vector<GameEvent> events_;           // 本帧待取走的事件队列
 

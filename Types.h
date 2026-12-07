@@ -63,7 +63,9 @@ enum class GameEventType {
     // —— 1.2 第三步：电涌结束通知 + 无尽模式（继续只在尾部追加）——
     PowerSurgeEnded,     // 电涌结束（耗电恢复正常，通知玩家）
     PowerResupply,       // 无尽模式电量补给（room 字段复用为补给量整数）
-    EndlessLevelUp       // 无尽模式难度升级（room 字段复用为新等级）
+    EndlessLevelUp,      // 无尽模式难度升级（room 字段复用为新等级）
+    // —— 1.2 第四步：教学夜（继续只在尾部追加）——
+    TutorialStep         // 教学阶段推进（room 字段复用为新阶段号）
 };
 
 // 一条事件的数据载体
@@ -187,4 +189,8 @@ struct GameSnapshot {
     float endlessScore = 0.f;          // 无尽当前分数（存活 × 系数）
     float endlessMultiplier = 1.f;     // 无尽难度系数
     std::uint32_t modifierMask = 0;    // 挑战修饰器掩码（低电量/禁检测/双倍耗电）
+
+    // —— 1.2 第四步：教学夜（尾部追加）——
+    bool tutorialActive = false;       // 是否教学夜
+    int tutorialStep = 0;              // 当前教学阶段号（0..4）
 };

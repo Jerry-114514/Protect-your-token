@@ -1,5 +1,5 @@
 const fs=require('fs');
-const names=['HourChanged','PowerOut','JumpscareTriggered','Victory','AnimatronicMoved','DoorSound','CameraNoise','Noise','DeepSeekHumming','DeepSeekCrawling','DeepSeekNeutralized','AnimatronicRepelled','AchievementUnlocked','GeminiDecoy','PowerSurge','CameraStatic','VentNoise','PowerSurgeEnded','PowerResupply','EndlessLevelUp'];
+const names=['HourChanged','PowerOut','JumpscareTriggered','Victory','AnimatronicMoved','DoorSound','CameraNoise','Noise','DeepSeekHumming','DeepSeekCrawling','DeepSeekNeutralized','AnimatronicRepelled','AchievementUnlocked','GeminiDecoy','PowerSurge','CameraStatic','VentNoise','PowerSurgeEnded','PowerResupply','EndlessLevelUp','TutorialStep'];
 (async()=>{
  const w=await require('../web/rice-backend.js')();w.start(5,42);let result='';
  for(let sec=0;sec<360;sec++){
