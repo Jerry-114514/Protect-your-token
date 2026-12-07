@@ -33,6 +33,19 @@ void GameWorld::beginNight() {
     cameras_.reset();                           // 摄像头复位
     events_.clear();                            // 事件队列清空
     nightStats_ = NightStats{};                 // 本夜统计清零（完整开局 → statsValid=true）
+    endless_.deactivate();                      // 无尽状态默认关闭（由 startEndlessNight 激活）
+    modifiers_ = 0;                             // 修饰器默认无（由开局函数设置）
+}
+
+// 应用挑战修饰器（1.2 第三步）：低电量减半。禁用检测在 handleCommand 拦截；
+// 双倍耗电走独立的修饰器倍率通道（与电涌倍率相乘，可叠加）。
+void GameWorld::applyModifiers(std::uint32_t mask) {
+    modifiers_ = mask;                          // 记录本局修饰器
+    if (mask & ModifierLowPower) {
+        const float halved = power_.level() * 0.5f; // 当前电量减半
+        power_.addPower(halved - power_.level());   // 调整到一半
+    }
+    power_.setModifierDrainFactor((mask & ModifierDoubleDrain) ? 2.0 : 1.0); // 双倍耗电倍率
 }
 
 // 故事模式开局：重置所有子系统到第 night 夜的初始状态。
@@ -63,8 +76,35 @@ bool GameWorld::startCustomNight(const CustomModeSettings& settings) {
     power_.reset(settings);              // 覆盖电力配置
     ai_.reset(settings);                 // 按配置创建玩偶
     eventsNight_.reset(nightSeed_, false); // 自定义夜默认关闭随机事件（保持纯净可精确计费）
+    applyModifiers(settings.modifiers);  // 应用挑战修饰器（1.2 第三步）
     return true;                         // 成功
 }
+
+// 无尽模式开局（1.2 第三步）：需自定义解锁；全员上场、难度随时间爬升、每整点补电。
+bool GameWorld::startEndlessNight(const EndlessSettings& settings, std::uint32_t seed) {
+    if (!customUnlocked_ || !settings.isValid()) return false; // 未解锁/非法 → 拒绝
+    nightSeed_ = seed;                   // 记录种子
+    customMode_ = false;                 // 无尽独立于故事/自定义标记
+    night_ = 5;                          // 按第 5 夜框架（全员）
+    totalPower_ = settings.totalPower;   // 基础电量
+    beginNight();                        // 公共复位（会 deactivate endless，下面重新激活）
+    power_.reset();                      // 先按普通满电复位
+    power_.addPower(settings.totalPower - power_.level()); // 调整到配置电量
+    CustomModeSettings roster;           // 全员上场配置
+    for (int i = 0; i < kAnimatronicCount; ++i) roster.ai[i].enabled = true;
+    roster.ai[static_cast<int>(AnimatronicType::FakeClaude)].enabled = false; // 分身不上（无尽用真身）
+    ai_.seed(seed);                      // 固定种子
+    ai_.reset(roster);                   // 创建全员
+    endless_.reset(settings);            // 激活无尽状态
+    ai_.setAggression(endless_.aggression()); // 初始难度
+    eventsNight_.reset(seed, true, 5);   // 无尽启用随机事件（按第 5 夜规则）
+    applyModifiers(settings.modifiers);  // 应用挑战修饰器
+    return true;                         // 成功
+}
+
+// 最高分榜存读：转发给 ScoreBoard（独立 TOKEN_SCORES_V1 文件）。
+bool GameWorld::saveScores(std::ostream& output) const { return scores_.save(output); }
+bool GameWorld::loadScores(std::istream& input) { return scores_.load(input); }
 
 // 自定义模式开局（带种子）：先固定随机种子再开局。
 bool GameWorld::startCustomNight(const CustomModeSettings& settings, std::uint32_t seed) {
@@ -127,9 +167,11 @@ void GameWorld::handleCommand(const Command& cmd) {
         emit(GameEventType::DoorSound);       // 发开关门音效事件
         break;
     case CommandType::ToggleLeftDetect:
+        if (modifiers_ & ModifierNoDetect) break; // 禁用检测修饰器：忽略命令（1.2 第三步）
         leftDetectOn_ = !leftDetectOn_;      // 开关左检测
         break;
     case CommandType::ToggleRightDetect:
+        if (modifiers_ & ModifierNoDetect) break; // 禁用检测修饰器：忽略命令
         rightDetectOn_ = !rightDetectOn_;    // 开关右检测
         break;
     case CommandType::OpenCamera:
@@ -233,8 +275,24 @@ void GameWorld::advanceStep() {
         // 随机夜间事件推进（Playing/PowerOutage 都推进计时，但只在 Playing 结算耗电）。
         const auto nightEvent = eventsNight_.update(dt);
         if (nightEvent.surgeStarted) emit(GameEventType::PowerSurge);   // 电涌开始
+        if (nightEvent.surgeEnded) emit(GameEventType::PowerSurgeEnded); // 电涌结束（通知玩家）
         if (nightEvent.staticStarted) emit(GameEventType::CameraStatic); // 干扰开始
         if (nightEvent.ventNoise) emit(GameEventType::VentNoise);        // 管道异响
+
+        // 无尽模式推进：难度爬升 + 电量补给（1.2 第三步）。
+        if (endless_.active()) {
+            const int prevLevel = endless_.level(); // 升级前等级
+            const bool resupply = endless_.update(dt); // 推进无尽状态
+            if (endless_.level() > prevLevel) {
+                ai_.setAggression(endless_.aggression()); // 难度爬升 → AI 更激进
+                emit(GameEventType::EndlessLevelUp, -1, endless_.level()); // 升级事件
+            }
+            if (resupply && state_ == GameState::Playing) {
+                power_.addPower(endless_.resupplyAmount()); // 补充电量
+                emit(GameEventType::PowerResupply, -1,
+                     static_cast<int>(endless_.resupplyAmount())); // 补给事件
+            }
+        }
 
         if (state_ == GameState::Playing) {
             // 电涌倍率：先乘到电力系统，再结算（统计与快照 drainRate 自动一致）。
@@ -256,8 +314,9 @@ void GameWorld::advanceStep() {
             currentHour_ = newHour;          // 更新小时
             emit(GameEventType::HourChanged, -1, currentHour_); // 发换小时事件
         }
-        if (currentHour_ == 6) {
+        if (currentHour_ == 6 && !endless_.active()) {
             // 撑到 6 点：胜利；普通第 5 夜通关还会解锁自定义模式。
+            // 无尽模式不天亮结算（1.2 第三步）：继续推进直到入侵。
             state_ = GameState::Victory;     // 切到胜利
             if (!customMode_ && night_ == 5) customUnlocked_ = true; // 第 5 夜解锁自定义
             settleNightStats();              // 夜末统计合并 + 成就判定（读档夜跳过）
@@ -309,6 +368,8 @@ void GameWorld::advanceStep() {
         jumpscareTimer_ -= dt;               // Jumpscare 过渡倒计时
         if (jumpscareTimer_ <= 0.f) {
             state_ = GameState::GameOver;    // 过渡结束转 GameOver
+            if (endless_.active())           // 无尽终局：提交分数到本地榜（1.2 第三步）
+                scores_.submit(endless_.score(), endless_.elapsed(), endless_.level());
         }
     }
     // GameOver / Victory / NightIntro：终态，不做任何推进
@@ -355,6 +416,12 @@ GameSnapshot GameWorld::snapshot() const {
     s.geminiDecoyTimer = ai_.geminiDecoyTimer();   // 假影倒计时
     s.powerSurgeTimer = eventsNight_.surgeTimer(); // 电涌剩余
     s.cameraStaticTimer = eventsNight_.staticTimer(); // 干扰剩余
+    s.endlessMode = endless_.active();        // 无尽模式标记（1.2 第三步）
+    s.endlessElapsed = endless_.elapsed();    // 无尽存活秒数
+    s.endlessLevel = endless_.level();        // 无尽难度等级
+    s.endlessScore = endless_.score();        // 无尽当前分数
+    s.endlessMultiplier = endless_.multiplier(); // 难度系数
+    s.modifierMask = modifiers_;              // 挑战修饰器掩码
     return s;                                 // 返回快照
 }
 
@@ -401,6 +468,8 @@ bool GameWorld::saveGame(std::ostream& output) const {
     out << '\n';
     ai_.saveState(out);                       // AI
     eventsNight_.saveState(out);              // 夜间事件状态 + 独立 RNG（V4 尾段）
+    endless_.saveState(out);                  // 无尽状态 + 配置（V4 尾段，1.2 第三步）
+    out << modifiers_ << '\n';                // 挑战修饰器掩码
     if (!out) return false;
     const std::string data = out.str();
     return static_cast<bool>(output.write(data.data(), static_cast<std::streamsize>(data.size())));
@@ -414,8 +483,13 @@ bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     loaded.stats_ = stats_;
     loaded.nightStats_ = NightStats{};
     loaded.nightStats_.statsValid = false;
+    loaded.scores_ = scores_;                 // 最高分榜跨读档保留
     // 读档后按恢复的事件状态重设电涌倍率（eventDrainFactor_ 不持久化）。
     loaded.power_.setEventDrainFactor(loaded.eventsNight_.drainMultiplier());
+    // 按修饰器重设双倍耗电倍率（modifierDrainFactor_ 不持久化）。
+    loaded.power_.setModifierDrainFactor((loaded.modifiers_ & ModifierDoubleDrain) ? 2.0 : 1.0);
+    // 无尽读档后恢复难度对应的 AI 激进度。
+    if (loaded.endless_.active()) loaded.ai_.setAggression(loaded.endless_.aggression());
     *this = std::move(loaded);
     return true;
 }
@@ -435,11 +509,12 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
              >> jumpscareTimer_ >> dsWasHumming_ >> dsWasCrawling_))
         return false;                         // 防御字段读失败
     if (includesRandomState && !(in >> paused_)) return false;
+    // 先读顶层字段中的无尽标记不可行（无尽状态在尾段），故时钟上限校验放到读尾段之后：
+    // 这里只校验与无尽无关的字段；nightElapsed/currentHour 的一致性在后面按模式分别校验。
     if (state < static_cast<int>(GameState::NightIntro) || state > static_cast<int>(GameState::Victory) ||
         night_ < 1 || night_ > 5 || (customMode_ && (night_ != 5 || !customUnlocked_)) ||
         !std::isfinite(totalPower_) || totalPower_ < 0.f || totalPower_ > 1000000.f ||
-        !std::isfinite(nightElapsed_) || nightElapsed_ < 0.f || nightElapsed_ > 6 * kHourDuration ||
-        currentHour_ != static_cast<int>(nightElapsed_ / kHourDuration) ||
+        !std::isfinite(nightElapsed_) || nightElapsed_ < 0.f ||
         !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
         !std::isfinite(jumpscareTimer_) || jumpscareTimer_ < 0.f || jumpscareTimer_ > kJumpscareDuration)
         return false;
@@ -450,11 +525,20 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
     if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState, rosterCount)) return false;
     if (hasNightEvents) {
         if (!eventsNight_.loadState(in)) return false; // V4 事件尾段读失败/非法
+        if (!endless_.loadState(in)) return false;     // 无尽状态读失败/非法
+        if (!(in >> modifiers_)) return false;         // 修饰器掩码读失败
+        if ((modifiers_ & ~ModifierAll) != 0) return false; // 未知修饰器位拒绝
     } else {
         eventsNight_.reset(0, false);         // V1/V2/V3 旧档：无事件状态（清零、关闭）
+        endless_.deactivate();                // 旧档无无尽状态
+        modifiers_ = 0;                       // 旧档无修饰器
     }
     in >> std::ws;
     if (in.bad() || !in.eof()) return false;
+    // 时钟一致性：无尽模式可超过 6 点（无上限）；故事/自定义仍限制在 6 点内。
+    if (currentHour_ != static_cast<int>(nightElapsed_ / kHourDuration)) return false;
+    if (!endless_.active() && nightElapsed_ > 6 * kHourDuration) return false;
+
     // 状态与角色一致性：游玩/停电档不允许已有角色入侵（读档后会立刻跳杀）；
     // 入侵过渡/失败档必须恰有一个入侵者（结算画面要用）。矛盾档视为坏档拒绝。
     const bool invaded = ai_.reachedPlayer();

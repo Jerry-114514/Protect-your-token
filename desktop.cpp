@@ -11,6 +11,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <sstream>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -108,6 +109,7 @@ class Desktop {
     fs::path dir;
     Page page=Page::Home, previous=Page::Home;
     bool custom=false;
+    bool endless=false; // 无尽模式标记（1.2 第三步）
 
     std::array<Scan,9> keys=defaults;
     int bind=-1, field=-1;
@@ -117,6 +119,7 @@ class Desktop {
     fs::path slot() const{return dir/(custom?"custom.sav":"story.sav");}
     void progress(){if(!store(dir/"progress.txt",[&](auto& out){return world.saveProgress(out);}))note="解锁进度写入失败";}
     void stats(){if(!store(dir/"stats.txt",[&](auto& out){return world.saveStats(out);}))note="生涯统计写入失败";}
+    void scores(){if(!store(dir/"scores.txt",[&](auto& out){return world.saveScores(out);}))note="最高分榜写入失败";}
     // 成就解锁提示（最近一条，结算页与游玩页展示）。
     std::string achievementNote;
     bool save(){bool ok=store(slot(),[&](auto& out){return world.saveGame(out);});note=ok?"本模式进度已保存":"存档写入失败";return ok;}
@@ -282,8 +285,15 @@ class Desktop {
         if(page!=Page::Keys)button(805,42,100,"设置",[this]{previous=page;if(page==Page::Play)world.pause();go(Page::Keys);});
         if(page==Page::Home){
             picture({{0,0},{600,350}},55,294,.90f);text(55,165,"选择模式",22);
-            button(55,225,310,"剧情模式",[this]{custom=false;go(Page::Slot);});
-            button(390,225,310,"自定义模式",[this]{custom=true;go(Page::Slot);});
+            button(55,225,200,"剧情模式",[this]{custom=false;endless=false;go(Page::Slot);});
+            button(270,225,200,"自定义模式",[this]{custom=true;endless=false;go(Page::Slot);});
+            button(485,225,200,"无尽模式",[this]{
+                if(!world.customModeUnlocked()){custom=true;endless=false;go(Page::Slot);note="无尽模式需先解锁自定义（通关第 5 夜或输入解锁码）";return;}
+                custom=false;endless=true;
+                EndlessSettings es;
+                if(world.startEndlessNight(es,static_cast<std::uint32_t>(std::random_device{}()))){signal.clear();go(Page::Play);}
+                else note="无尽模式开局失败";
+            });
         }else if(page==Page::Slot){
             text(55,155,custom?"自定义模式":"剧情模式",25);
             button(55,225,260,"新游戏",[this]{newGame();});
@@ -333,6 +343,14 @@ class Desktop {
             text(330,328,"成就  "+std::to_string(unlockedCount)+" / "+std::to_string(kAchievementCount),17,mint);
             if(!achievementNote.empty())text(330,356,achievementNote,17,sf::Color(255,214,120));
             if(!ns.statsValid)text(330,384,"读档恢复的夜不计入生涯统计与成就",15,sf::Color(180,190,200));
+            // 无尽模式结算：分数/存活/等级 + 本地最高分榜。
+            if(s.endlessMode){
+                text(330,412,"无尽分数  "+decimal(s.endlessScore)+"      存活  "+decimal(s.endlessElapsed)+" 秒      Lv."+std::to_string(s.endlessLevel),18,mint);
+                const auto& board=world.scores().entries();
+                std::string line="最高分榜  ";
+                for(std::size_t i=0;i<board.size();++i)line+=std::to_string(i+1)+". "+decimal(board[i].score)+"   ";
+                text(330,440,line.empty()?"最高分榜  暂无记录":line,15);
+            }
         }
         text(55,595,note,17,mint);win.display();
     }
@@ -380,6 +398,7 @@ public:
         std::error_code ec;fs::create_directories(dir,ec);
         std::ifstream progressFile(dir/"progress.txt");world.loadProgress(progressFile);
         std::ifstream statsFile(dir/"stats.txt");world.loadStats(statsFile);
+        std::ifstream scoresFile(dir/"scores.txt");world.loadScores(scoresFile);
         std::ifstream config(dir/"keys.txt");auto saved=defaults;bool valid=true;
         for(auto it=saved.begin();it!=saved.end();++it){int v;if(!(config>>v)||v<0||v>=int(sf::Keyboard::ScancodeCount)){valid=false;break;}*it=Scan(v);if(std::find(saved.begin(),it,*it)!=it){valid=false;break;}}
         if(valid)keys=saved;
@@ -405,8 +424,11 @@ public:
                     if(e.type==GameEventType::AnimatronicRepelled)signal="成功拦截  "+std::string(animatronicName(static_cast<AnimatronicType>(e.animatronicId)));
                     if(e.type==GameEventType::GeminiDecoy)signal="监控里出现可疑重影……用检测甄别";
                     if(e.type==GameEventType::PowerSurge)signal="电涌！耗电暂时翻倍";
+                    if(e.type==GameEventType::PowerSurgeEnded)signal="电涌结束，耗电恢复正常";
                     if(e.type==GameEventType::CameraStatic)signal="监控信号受到干扰";
                     if(e.type==GameEventType::VentNoise)signal="管道里传来异响";
+                    if(e.type==GameEventType::PowerResupply)signal="电量补给  +"+std::to_string(e.room)+" token";
+                    if(e.type==GameEventType::EndlessLevelUp)signal="无尽难度升级  Lv."+std::to_string(e.room);
                     if(e.type==GameEventType::AchievementUnlocked){
                         achievementNote="成就解锁  ·  "+std::string(achievementName(static_cast<AchievementId>(e.room)));
                         signal=achievementNote;stats();
@@ -419,7 +441,7 @@ public:
 #endif
                 }
                 auto s=world.snapshot();
-                if(s.state==GameState::Victory || s.state==GameState::GameOver){go(Page::End);if(world.customModeUnlocked())progress();stats();
+                if(s.state==GameState::Victory || s.state==GameState::GameOver){go(Page::End);if(world.customModeUnlocked())progress();stats();if(s.endlessMode)scores();
                     if(!custom && s.state==GameState::Victory){
                         const bool saved=store(slot(),[&](auto& out){
                             out<<"STORY_CHAPTER_V1 "<<s.night<<'\n';return bool(out);

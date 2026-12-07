@@ -47,6 +47,8 @@ public:
     // 自定义模式开局：按配置来
     void seed(std::uint32_t value) { rng_.seed(value); }
     // 固定随机种子（测试复现用）
+    void setAggression(float value) { aggression_ = value; }
+    // 覆盖前进成功率（无尽模式难度爬升用，1.2 第三步）
     void saveState(std::ostream& os) const;
     // 把配置和每个玩偶的状态写入流（存档，始终写当前全部角色）
     bool loadState(std::istream& is, bool includesRandomState = true, int rosterCount = kAnimatronicCount);

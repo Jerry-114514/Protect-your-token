@@ -13,6 +13,10 @@
 // 引入生涯统计与成就系统（1.2）
 #include "NightEvents.h"
 // 引入随机夜间事件系统（1.2 第二步）
+#include "EndlessMode.h"
+// 引入无尽模式与挑战修饰器（1.2 第三步）
+#include "ScoreBoard.h"
+// 引入本地最高分榜（1.2 第三步）
 
 #include <cstdint>
 // 引入 std::uint32_t
@@ -38,6 +42,14 @@ public:
     // 自定义开局
     bool startCustomNight(const CustomModeSettings& settings, std::uint32_t seed);
     // 自定义开局（带种子）
+    bool startEndlessNight(const EndlessSettings& settings, std::uint32_t seed);
+    // 无尽模式开局（1.2 第三步，需自定义解锁）
+    bool saveScores(std::ostream& output) const;
+    // 序列化最高分榜（TOKEN_SCORES_V1，独立文件）
+    bool loadScores(std::istream& input);
+    // 从流恢复最高分榜（坏档拒绝，合并保留两侧最高）
+    const ScoreBoard& scores() const { return scores_; }
+    // 最高分榜（只读）
     bool saveProgress(std::ostream& output) const;
     // 序列化解锁状态到流
     bool loadProgress(std::istream& input);
@@ -82,6 +94,8 @@ private:
     // 夜末结算：合并生涯档案并判定夜末成就（读档恢复的夜跳过）
     void announceInstantAchievements();
     // 即时成就判定：扣盆/拦截计数变化时调用，新解锁发事件
+    void applyModifiers(std::uint32_t mask);
+    // 应用挑战修饰器（低电量减半/双倍耗电；禁检测在命令层拦截）
 
     GameState state_ = GameState::NightIntro; // 当前顶层状态
     int night_ = 1;                           // 当前夜数
@@ -112,6 +126,9 @@ private:
     NightStats nightStats_; // 本夜统计累计器（读档恢复的夜 statsValid=false）
     NightEvents eventsNight_; // 随机夜间事件调度（1.2 第二步，故事模式启用）
     std::uint32_t nightSeed_ = 0; // 本夜种子（事件 RNG 派生用）
+    EndlessState endless_;    // 无尽模式运行时状态（1.2 第三步）
+    ScoreBoard scores_;       // 本地最高分榜（1.2 第三步）
+    std::uint32_t modifiers_ = 0; // 本局挑战修饰器掩码（自定义/无尽共用）
 
     std::vector<GameEvent> events_;           // 本帧待取走的事件队列
 

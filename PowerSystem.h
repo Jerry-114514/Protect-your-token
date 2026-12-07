@@ -25,8 +25,11 @@ public:
                         double& doorOut, double& detectOut, double& cameraOut) const;
     float level() const { return static_cast<float>(power_); } // 剩余电量
     bool isOut() const { return power_ <= 0.f; }              // 是否已停电
+    void addPower(float amount) { power_ += amount; }         // 无尽模式电量补给（1.2 第三步）
     void setEventDrainFactor(double factor) { eventDrainFactor_ = factor; }
     // 夜间事件耗电倍率（电涌=2，否则=1）：乘在总倍率之外，update/drainPerSecond/breakdown 共用。
+    void setModifierDrainFactor(double factor) { modifierDrainFactor_ = factor; }
+    // 挑战修饰器耗电倍率（双倍耗电=2，否则=1）：与事件倍率相乘，可叠加（1.2 第三步）。
     void saveState(std::ostream& os) const; // 把剩余电量/耗电倍率/摄像头耗电写入流
     bool loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy);       // 从流恢复这三个值
 
@@ -36,6 +39,7 @@ private:
     double drainMultiplier_ = 1.0;     // 总耗电倍率（普通模式为 1）
     double cameraDrain_=kCameraDrain;  // 摄像头每秒耗电（普通模式取默认常量）
     double eventDrainFactor_ = 1.0;    // 夜间事件倍率（电涌=2；不持久化，读档后由事件状态重设）
+    double modifierDrainFactor_ = 1.0; // 挑战修饰器倍率（双倍耗电=2；不持久化，读档后由修饰器重设）
 
 
     // 每秒消耗（可调平衡）（默认参数）

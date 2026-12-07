@@ -19,6 +19,7 @@ bool custom(val cfg,unsigned seed){
     settings.totalPower=cfg["totalPower"].as<float>();
     settings.drainMultiplier=cfg["drainMultiplier"].as<float>();
     settings.cameraDrain=cfg["cameraDrain"].as<float>();
+    settings.modifiers=cfg["modifiers"].isUndefined()?0:cfg["modifiers"].as<unsigned>();
     return world.startCustomNight(settings,seed);
 }
 val snapshot(){
@@ -35,6 +36,8 @@ val snapshot(){
     FIELD(douBaoDashing);FIELD(douBaoUnseal);FIELD(paused);FIELD(intruderId);
     FIELD(geminiDecoyActive);FIELD(geminiDecoyRoom);FIELD(geminiDecoyTimer);
     FIELD(powerSurgeTimer);FIELD(cameraStaticTimer);
+    FIELD(endlessMode);FIELD(endlessElapsed);FIELD(endlessLevel);FIELD(endlessScore);
+    FIELD(endlessMultiplier);FIELD(modifierMask);
 #undef FIELD
     auto actors=val::array();
     const char* types[]={"GPT","Claude","Qwen","DouBao","DeepSeek","FakeClaude","Gemini"};
@@ -70,7 +73,8 @@ val events(){
     const char* names[]={"HourChanged","PowerOut","JumpscareTriggered","Victory","AnimatronicMoved",
                          "DoorSound","CameraNoise","Noise","DeepSeekHumming","DeepSeekCrawling","DeepSeekNeutralized",
                          "AnimatronicRepelled","AchievementUnlocked",
-                         "GeminiDecoy","PowerSurge","CameraStatic","VentNoise"};
+                         "GeminiDecoy","PowerSurge","CameraStatic","VentNoise",
+                         "PowerSurgeEnded","PowerResupply","EndlessLevelUp"};
     auto result=val::array();
     for(const auto& e:world.drainEvents()){
         auto item=val::object();item.set("type",std::string(names[static_cast<int>(e.type)]));
@@ -86,6 +90,25 @@ std::string save(){std::ostringstream out;world.saveGame(out);return out.str();}
 bool load(std::string text){std::istringstream in(text);return world.loadGame(in);}
 std::string saveStats(){std::ostringstream out;world.saveStats(out);return out.str();}
 bool loadStats(std::string text){std::istringstream in(text);return world.loadStats(in);}
+std::string saveScores(){std::ostringstream out;world.saveScores(out);return out.str();}
+bool loadScores(std::string text){std::istringstream in(text);return world.loadScores(in);}
+bool endless(val cfg,unsigned seed){
+    EndlessSettings settings;
+    settings.totalPower=cfg["totalPower"].as<float>();
+    settings.modifiers=cfg["modifiers"].as<unsigned>();
+    settings.resupplyAmount=cfg["resupplyAmount"].as<float>();
+    settings.rampSeconds=cfg["rampSeconds"].as<float>();
+    return world.startEndlessNight(settings,seed);
+}
+val scores(){
+    auto result=val::array();
+    for(const auto& e:world.scores().entries()){
+        auto item=val::object();
+        item.set("score",e.score);item.set("survived",e.survived);item.set("level",e.level);
+        result.call<void>("push",item);
+    }
+    return result;
+}
 val achievements(){
     auto result=val::array();
     for(int i=0;i<kAchievementCount;++i){
@@ -107,4 +130,5 @@ EMSCRIPTEN_BINDINGS(rice){
     function("pause",+[](bool p){if(p)world.pause();else world.resume();});
     function("restoreProgress",+[](std::string data){std::istringstream in(data);return world.loadProgress(in);});
     function("saveStats",&saveStats);function("loadStats",&loadStats);function("achievements",&achievements);
+    function("endless",&endless);function("saveScores",&saveScores);function("loadScores",&loadScores);function("scores",&scores);
 }

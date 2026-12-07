@@ -3190,6 +3190,9 @@ body.camera-on .steam { animation-play-state: paused; }
           <button class="mode-tab" id="customModeTab" type="button" role="tab" aria-selected="false" aria-controls="customModePanel">
             <span class="mode-tab-icon">⚙</span><span><b>自定义模式</b><small id="customTabHint">自选 AI、速度与 token</small></span>
           </button>
+          <button class="mode-tab" id="endlessModeTab" type="button" role="tab" aria-selected="false" aria-controls="endlessModePanel">
+            <span class="mode-tab-icon">∞</span><span><b>无尽模式</b><small>难度爬升 · 挑战修饰器 · 最高分榜</small></span>
+          </button>
         </div>
 
         <section class="mode-panel" id="levelModePanel" role="tabpanel" aria-labelledby="levelModeTab">
@@ -3224,6 +3227,24 @@ body.camera-on .steam { animation-play-state: paused; }
             <span class="start-tip">设置会在开局时应用。</span>
             <span class="unlock-status" id="unlockStatus">🔒 尚未解锁</span>
           </div>
+        </section>
+
+        <section class="mode-panel" id="endlessModePanel" role="tabpanel" aria-labelledby="endlessModeTab" hidden>
+          <div class="start-section-head">
+            <span class="eyebrow">ENDLESS MODE</span>
+            <span class="start-section-note">全员上场 · 难度随时间爬升 · 每整点补电 20 · 撑得越久分越高</span>
+          </div>
+          <div class="custom-panel">
+            <div class="custom-settings-foot" style="margin-bottom:8px">挑战修饰器（可组合，需自定义解锁）：</div>
+            <label class="custom-ai"><input type="checkbox" id="modLowPower"><b>低电量开局</b><small>初始电量减半</small></label>
+            <label class="custom-ai"><input type="checkbox" id="modNoDetect"><b>禁用检测</b><small>检测系统不可用</small></label>
+            <label class="custom-ai"><input type="checkbox" id="modDoubleDrain"><b>双倍耗电</b><small>全部设备耗电 ×2</small></label>
+          </div>
+          <div class="start-cta">
+            <button class="start-btn" id="startEndlessBtn" type="button" disabled><span>开始无尽值守</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span class="start-tip">分数 = 存活秒数 × 难度系数，本地保留前 5 名。</span>
+          </div>
+          <div class="custom-settings-foot" id="endlessBoard" style="margin-top:10px"></div>
         </section>
         <div class="save-slot" id="savedNight" hidden>
           <button class="ghost-btn" id="continueBtn" type="button">读取存档</button>
@@ -3626,6 +3647,10 @@ const engine = {
     if(!backend.custom(settings,newSeed()))return false;
     cached=null; briefing=false; return true;
   },
+  startEndlessNight(settings){
+    if(!backend.endless(settings,newSeed()))return false;
+    cached=null; briefing=false; return true;
+  },
   handleCommand(type, room=-1){ backend.command(commands.indexOf(type),room); cached=null; },
   update(dt){ backend.tick(dt); cached=null; }
 };
@@ -3821,8 +3846,15 @@ const refs = {
   endOverlay: $('endOverlay'),
   levelModeTab: $('levelModeTab'),
   customModeTab: $('customModeTab'),
+  endlessModeTab: $('endlessModeTab'),
   levelModePanel: $('levelModePanel'),
   customModePanel: $('customModePanel'),
+  endlessModePanel: $('endlessModePanel'),
+  startEndlessBtn: $('startEndlessBtn'),
+  modLowPower: $('modLowPower'),
+  modNoDetect: $('modNoDetect'),
+  modDoubleDrain: $('modDoubleDrain'),
+  endlessBoard: $('endlessBoard'),
   startShell: document.querySelector('.start-shell'),
   startCustomBtn: $('startCustomBtn'),
   customLock: $('customLock'),
@@ -4063,6 +4095,7 @@ function setSelectedNight(night) {
 
 const PROGRESS_KEY = 'protectYourToken.progress.v1';
 const STATS_KEY = 'protectYourToken.stats.v1';
+const SCORES_KEY = 'protectYourToken.scores.v1';
 // 生涯档案写盘：把后端 TOKEN_STATS_V1 文本存入 localStorage（独立于对局存档）。
 function persistStats() {
   try { localStorage.setItem(STATS_KEY, backend.saveStats()); } catch { /* 存储不可用时仅本会话有效 */ }
@@ -4176,17 +4209,33 @@ function updateUnlockUI() {
 function setMode(mode) {
   ui.selectedMode = mode;
   const custom = mode === 'custom';
-  refs.levelModeTab.classList.toggle('is-selected', !custom);
+  const endless = mode === 'endless';
+  const story = mode === 'level';
+  refs.levelModeTab.classList.toggle('is-selected', story);
   refs.customModeTab.classList.toggle('is-selected', custom);
-  refs.levelModeTab.setAttribute('aria-selected', String(!custom));
+  refs.endlessModeTab.classList.toggle('is-selected', endless);
+  refs.levelModeTab.setAttribute('aria-selected', String(story));
   refs.customModeTab.setAttribute('aria-selected', String(custom));
-  refs.levelModePanel.hidden = custom;
+  refs.endlessModeTab.setAttribute('aria-selected', String(endless));
+  refs.levelModePanel.hidden = !story;
   refs.customModePanel.hidden = !custom;
-  refs.startShell.classList.toggle('is-custom', custom);
-  refs.startBtn.disabled = custom;
-  refs.startKeys.hidden = custom;
+  refs.endlessModePanel.hidden = !endless;
+  refs.startShell.classList.toggle('is-custom', custom || endless);
+  refs.startBtn.disabled = !story;
+  refs.startKeys.hidden = !story;
   if (custom) updateUnlockUI();
+  if (endless) { updateEndlessUI(); renderScoreBoard(); }
   updateSaveButtons();
+}
+function updateEndlessUI() {
+  const unlocked = isCustomUnlocked();
+  refs.startEndlessBtn.disabled = !unlocked;
+}
+function renderScoreBoard() {
+  const entries = backend.scores();
+  if (!entries.length) { refs.endlessBoard.textContent = '最高分榜：暂无记录'; return; }
+  refs.endlessBoard.innerHTML = '最高分榜：' + entries.map((e, i) =>
+    `${i + 1}. ${e.score.toFixed(0)} 分（存活 ${e.survived.toFixed(0)}s · Lv.${e.level}）`).join('　');
 }
 function buildCustomSettings() {
   refs.customAiGrid.innerHTML = ROSTER.map((ai, i) => `
@@ -4251,8 +4300,24 @@ function startCustomNight() {
   window.setTimeout(() => { if (engine.state === 'Playing' && !engine.paused) toast('12:00 AM · 用户已入睡'); }, 500);
 }
 
+function startEndlessNight() {
+  if (!isCustomUnlocked()) { toast('请先解锁自定义模式（无尽模式共用解锁）'); return; }
+  const mods = (refs.modLowPower && refs.modLowPower.checked ? 1 : 0)
+    | (refs.modNoDetect && refs.modNoDetect.checked ? 2 : 0)
+    | (refs.modDoubleDrain && refs.modDoubleDrain.checked ? 4 : 0);
+  const settings = { totalPower: 100, modifiers: mods, resupplyAmount: 20, rampSeconds: 90 };
+  sound.init(); sound.play('click');
+  if (!engine.startEndlessNight(settings)) { toast('无尽模式开局失败'); return; }
+  resetRunUI();
+  addLog('值守开始 · 无尽模式', 'good');
+  addLog('全员上场 · 难度随时间爬升 · 每整点补电 20', '');
+  render(true);
+  window.setTimeout(() => { if (engine.state === 'Playing' && !engine.paused) toast('无尽值守开始 · 撑得越久分越高'); }, 500);
+}
+
 function afterNight(){
   const s=engine.snapshot();
+  if(s.endlessMode){openBriefing();return;}
   if(s.customMode || (s.state==='Victory' && s.night===5)){openBriefing();return;}
   startNight(s.state==='Victory'?s.night+1:s.night);
 }
@@ -4340,6 +4405,12 @@ function showEnd(victory) {
   const unlockedCount = backend.achievements().filter(a => a.unlocked).length;
   const statsLine = `拦截 ${ns.repelCount} · 扣盆 ${ns.basinCount} · 门耗电 ${ns.powerByDoor.toFixed(1)} · 监控 ${ns.cameraOpenSeconds.toFixed(0)}s · 生涯 ${life.nightsWon}/${life.nightsPlayed} 夜 · 成就 ${unlockedCount}/10`;
   refs.endNote.textContent += (ns.statsValid ? '' : '（读档夜不计成就）') + '\n' + statsLine;
+  // 无尽模式结算：显示分数与存活，写盘最高分榜。
+  if (snap.endlessMode) {
+    refs.endNote.textContent += `\n无尽分数 ${snap.endlessScore.toFixed(0)} · 存活 ${snap.endlessElapsed.toFixed(0)}s · Lv.${snap.endlessLevel}（系数 ×${snap.endlessMultiplier.toFixed(2)}）`;
+    try { localStorage.setItem(SCORES_KEY, backend.saveScores()); } catch {}
+    renderScoreBoard();
+  }
   refs.endOverlay.classList.remove('is-hidden');
   sound.play(victory ? 'win' : 'lose');
   refs.retryBtn.querySelector('span').textContent=snap.customMode || (victory && snap.night===5)?'返回菜单':victory?'进入下一夜':'重试本夜';
@@ -4457,6 +4528,11 @@ function consumeEvents() {
         toast('⚡ 电涌 · 耗电翻倍');
         sound.play('alarm');
         break;
+      case 'PowerSurgeEnded':
+        addLog('电涌结束 · 耗电恢复正常', 'good');
+        toast('电涌结束，耗电恢复正常');
+        sound.play('good');
+        break;
       case 'CameraStatic':
         addLog('监控信号受到干扰', 'warn');
         sound.play('camera');
@@ -4464,6 +4540,16 @@ function consumeEvents() {
       case 'VentNoise':
         addLog('管道里传来异响', 'warn');
         sound.play('thud');
+        break;
+      case 'PowerResupply':
+        addLog(`电量补给 +${event.room} token`, 'good');
+        toast(`🔋 电量补给 +${event.room}`);
+        sound.play('good');
+        break;
+      case 'EndlessLevelUp':
+        addLog(`无尽难度升级 · Lv.${event.room}`, 'warn');
+        toast(`无尽难度 Lv.${event.room}`);
+        sound.play('alert');
         break;
       default:
         break;
@@ -4937,8 +5023,10 @@ function bindUI() {
   refs.continueBtn.addEventListener('click', loadSavedNight);
   refs.levelModeTab.addEventListener('click', () => { setMode('level'); sound.play('click'); });
   refs.customModeTab.addEventListener('click', () => { setMode('custom'); sound.play('click'); });
+  refs.endlessModeTab.addEventListener('click', () => { setMode('endless'); sound.play('click'); });
   refs.unlockBtn.addEventListener('click', unlockCustom);
   refs.startCustomBtn.addEventListener('click', startCustomNight);
+  refs.startEndlessBtn.addEventListener('click', startEndlessNight);
   refs.startBtn.addEventListener('click', () => startNight());
   refs.retryBtn.addEventListener('click', afterNight);
   refs.backBtn.addEventListener('click', openBriefing);
@@ -5063,6 +5151,7 @@ function boot() {
   bindUI();
   try{if(localStorage.getItem(PROGRESS_KEY)==='1')backend.restoreProgress('TOKEN_PROGRESS_V1 1');}catch{}
   try{const savedStats=localStorage.getItem(STATS_KEY);if(savedStats)backend.loadStats(savedStats);}catch{}
+  try{const savedScores=localStorage.getItem(SCORES_KEY);if(savedScores)backend.loadScores(savedScores);}catch{}
   cached=null; briefing=true;
   ui.lastState = 'Idle';
   setSelectedNight(1);

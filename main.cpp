@@ -51,6 +51,9 @@ const char* eventName(GameEventType t) {
     case GameEventType::PowerSurge:         return "PowerSurge";          // 电涌
     case GameEventType::CameraStatic:       return "CameraStatic";        // 监控干扰
     case GameEventType::VentNoise:          return "VentNoise";           // 管道异响
+    case GameEventType::PowerSurgeEnded:    return "PowerSurgeEnded";     // 电涌结束（1.2 第三步）
+    case GameEventType::PowerResupply:      return "PowerResupply";       // 无尽电量补给
+    case GameEventType::EndlessLevelUp:     return "EndlessLevelUp";      // 无尽难度升级
     }
     return "?"; // 兜底
 }

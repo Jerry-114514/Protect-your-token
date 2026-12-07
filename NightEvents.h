@@ -27,6 +27,7 @@ public:
     // 本步事件输出（调度器据此发事件/乘耗电）。
     struct StepResult {
         bool surgeStarted = false;    // 本步刚开始电涌
+        bool surgeEnded = false;      // 本步电涌结束（通知玩家耗电恢复）
         bool staticStarted = false;   // 本步刚开始监控干扰
         bool ventNoise = false;       // 本步触发管道异响
     };
@@ -49,7 +50,10 @@ public:
         // 持续型事件倒计时。
         if (surgeTimer_ > 0.f) {
             surgeTimer_ -= dt;        // 电涌递减
-            if (surgeTimer_ < 0.f) surgeTimer_ = 0.f; // 钳到 0
+            if (surgeTimer_ <= 0.f) {
+                surgeTimer_ = 0.f;    // 钳到 0
+                result.surgeEnded = true; // 标记本步结束（发 PowerSurgeEnded 通知）
+            }
         }
         if (staticTimer_ > 0.f) {
             staticTimer_ -= dt;       // 干扰递减

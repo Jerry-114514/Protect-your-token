@@ -11,6 +11,7 @@ void PowerSystem::reset() {
     power_ = 100.f;             // 满电
     drainMultiplier_ = 1.0;     // 普通模式耗电倍率为 1
     eventDrainFactor_ = 1.0;    // 事件倍率复位
+    modifierDrainFactor_ = 1.0; // 修饰器倍率复位
     doorDrain_ = kDoorDrain;
     cameraDrain_=kCameraDrain;  // 摄像头每秒耗电用默认常量
 }
@@ -20,6 +21,7 @@ void PowerSystem::reset(const CustomModeSettings& settings) {
     power_ = settings.totalPower;          // 总电量
     drainMultiplier_ = settings.drainMultiplier; // 耗电倍率
     eventDrainFactor_ = 1.0;               // 事件倍率复位（自定义夜无事件）
+    modifierDrainFactor_ = 1.0;            // 修饰器倍率复位（由 applyModifiers 重设）
     doorDrain_ = kDoorDrain;
     cameraDrain_=settings.cameraDrain;     // 摄像头每秒耗电
 }
@@ -34,7 +36,7 @@ double PowerSystem::drainPerSecond(bool leftDoorClosed, bool rightDoorClosed,
     if (leftDetectOn)    drain += kDetectDrain; // 左检测开着就加
     if (rightDetectOn)   drain += kDetectDrain; // 右检测开着就加
     if (cameraOpen)      drain += cameraDrain_; // 摄像头开着就加
-    return drain * drainMultiplier_ * eventDrainFactor_; // 乘总倍率与事件倍率（电涌）
+    return drain * drainMultiplier_ * eventDrainFactor_ * modifierDrainFactor_; // 总×事件×修饰器
 }
 
 // 分系统每秒耗电（含总倍率）：与 drainPerSecond 同一套常量与开关判断，
@@ -50,9 +52,9 @@ void PowerSystem::drainBreakdown(bool leftDoorClosed, bool rightDoorClosed,
     if (leftDetectOn)    detectOut += kDetectDrain; // 左检测开着计入
     if (rightDetectOn)   detectOut += kDetectDrain; // 右检测开着计入
     if (cameraOpen)      cameraOut += cameraDrain_; // 监控开着计入
-    doorOut *= drainMultiplier_ * eventDrainFactor_;   // 乘总倍率与事件倍率
-    detectOut *= drainMultiplier_ * eventDrainFactor_; // 乘总倍率与事件倍率
-    cameraOut *= drainMultiplier_ * eventDrainFactor_; // 乘总倍率与事件倍率
+    doorOut *= drainMultiplier_ * eventDrainFactor_ * modifierDrainFactor_;   // 总×事件×修饰器
+    detectOut *= drainMultiplier_ * eventDrainFactor_ * modifierDrainFactor_; // 总×事件×修饰器
+    cameraOut *= drainMultiplier_ * eventDrainFactor_ * modifierDrainFactor_; // 总×事件×修饰器
 }
 
 // 每步结算耗电。

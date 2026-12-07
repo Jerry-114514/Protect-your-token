@@ -59,7 +59,11 @@ enum class GameEventType {
     GeminiDecoy,         // Gemini 投放声音诱饵（room = 假影所在监控房间）
     PowerSurge,          // 电涌开始（持续期间耗电翻倍）
     CameraStatic,        // 监控干扰开始（画面雪花，不影响判定）
-    VentNoise            // 管道异响（瞬时声响）
+    VentNoise,           // 管道异响（瞬时声响）
+    // —— 1.2 第三步：电涌结束通知 + 无尽模式（继续只在尾部追加）——
+    PowerSurgeEnded,     // 电涌结束（耗电恢复正常，通知玩家）
+    PowerResupply,       // 无尽模式电量补给（room 字段复用为补给量整数）
+    EndlessLevelUp       // 无尽模式难度升级（room 字段复用为新等级）
 };
 
 // 一条事件的数据载体
@@ -175,4 +179,12 @@ struct GameSnapshot {
     float geminiDecoyTimer = 0.f;      // 假影剩余秒数
     float powerSurgeTimer = 0.f;       // 电涌剩余秒数（>0 时耗电翻倍）
     float cameraStaticTimer = 0.f;     // 监控干扰剩余秒数（>0 时画面雪花）
+
+    // —— 1.2 第三步：无尽模式与挑战修饰器（尾部追加）——
+    bool endlessMode = false;          // 是否无尽模式
+    float endlessElapsed = 0.f;        // 无尽存活秒数
+    int endlessLevel = 1;              // 无尽难度等级（1..20）
+    float endlessScore = 0.f;          // 无尽当前分数（存活 × 系数）
+    float endlessMultiplier = 1.f;     // 无尽难度系数
+    std::uint32_t modifierMask = 0;    // 挑战修饰器掩码（低电量/禁检测/双倍耗电）
 };

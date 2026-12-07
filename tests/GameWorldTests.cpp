@@ -1262,6 +1262,225 @@ void testNightFiveWithGeminiBalance() {
     require(turtle.snapshot().state == GameState::GameOver,
             "Turtle survived night 5 with Gemini"); // 龟缩必败
 }
+// —— 1.2 改动：电涌结束通知 ——
+
+// 测试 27：电涌开始与结束都必须发事件通知玩家（PowerSurge / PowerSurgeEnded）。
+void testSurgeEndNotification() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜
+    world.handleCommand({CommandType::ToggleLeftDoor});
+    world.handleCommand({CommandType::ToggleRightDoor});
+    int surgeStarts = 0, surgeEnds = 0;            // 开始/结束事件计数
+    bool endAfterStart = false;                    // 结束是否跟在开始之后
+    bool sawActive = false;                        // 是否见过活跃电涌
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        const auto pre = world.snapshot();         // 推进前快照
+        if (pre.state != GameState::Playing && pre.state != GameState::PowerOutage) break;
+        if (pre.deepSeekHumming) {                 // 处理 DeepSeek 撑过电涌窗口
+            int r = actorRoom(pre, AnimatronicType::DeepSeek);
+            world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, r});
+            world.handleCommand({CommandType::ApplyBasin});
+            world.handleCommand({CommandType::CloseCamera});
+        }
+        world.update(1.f / 32.f);                  // 推进一步
+        for (const auto& e : world.drainEvents()) {
+            if (e.type == GameEventType::PowerSurge) { ++surgeStarts; sawActive = true; }
+            if (e.type == GameEventType::PowerSurgeEnded) {
+                ++surgeEnds;                       // 结束事件
+                if (sawActive) endAfterStart = true; // 结束跟在开始之后
+            }
+        }
+    }
+    require(surgeStarts > 0, "No surge start event"); // 有开始通知
+    require(surgeEnds > 0, "No surge end event");  // 有结束通知
+    require(endAfterStart, "Surge end not paired with a start"); // 成对
+    require(surgeEnds <= surgeStarts, "More ends than starts"); // 结束不多于开始
+}
+
+// —— 1.2 第三步：无尽模式 + 挑战修饰器 + 本地最高分榜 ——
+
+// 测试 28：无尽模式开局与难度爬升——超过 6 点不胜利、AI  aggression 随时间上升、
+// 每整点补充电量并发 PowerResupply 事件。
+void testEndlessBasics() {
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed"); // 解锁（无尽需自定义解锁）
+    EndlessSettings es;                            // 无尽配置（默认）
+    require(world.startEndlessNight(es, 42), "Endless night rejected"); // 开局
+    require(world.snapshot().endlessMode, "Snapshot missing endlessMode"); // 快照标记
+    require(world.snapshot().state == GameState::Playing, "Endless not playing"); // 游玩中
+    // 推进超过 360 秒（6 点）：无尽模式不应「天亮胜利」。全员放任会被入侵（GameOver 合法），
+    // 关键是 never Victory，且时钟确实跨过了 6 点边界或已终局。
+    bool sawVictory = false;                       // 是否出现天亮胜利
+    for (int tick = 0; tick < 400 * 32; ++tick) {
+        world.update(1.f / 32.f);                  // 逐步推进
+        for (const auto& e : world.drainEvents())
+            if (e.type == GameEventType::Victory) sawVictory = true; // 天亮胜利事件
+        const auto st = world.snapshot().state;    // 当前状态
+        if (st == GameState::GameOver || st == GameState::Victory) break; // 终局停
+    }
+    require(!sawVictory, "Endless mode ended at dawn"); // 无尽不天亮结算
+    const auto s = world.snapshot();               // 取快照
+    require(s.endlessElapsed > 0.f, "Endless elapsed not tracked"); // 累计时长
+    require(s.endlessLevel >= 1, "Endless level not rising"); // 难度等级
+    // 电量补给：每整点（60 秒）补一次，发 PowerResupply 事件。
+    // 用检测驱动防守撑过 60 秒（全员放任 33 秒就被入侵，到不了补给点）。
+    GameWorld fresh;                               // 新世界
+    require(fresh.enterCheatCode("114514"), "Cheat code failed");
+    require(fresh.startEndlessNight(es, 42), "Endless night rejected");
+    fresh.handleCommand({CommandType::ToggleLeftDetect});
+    fresh.handleCommand({CommandType::ToggleRightDetect});
+    bool sawResupply = false;                      // 是否见过补给
+    float powerBefore60 = fresh.snapshot().power;  // 60 秒前电量
+    for (int tick = 0; tick < 61 * 32; ++tick) {
+        const auto pre = fresh.snapshot();         // 推进前快照
+        if (pre.state != GameState::Playing && pre.state != GameState::PowerOutage) break;
+        const bool wantL = pre.leftDoorAI || pre.douBaoDashing;
+        if (wantL != pre.leftDoorClosed) fresh.handleCommand({CommandType::ToggleLeftDoor});
+        if (pre.rightDoorAI != pre.rightDoorClosed) fresh.handleCommand({CommandType::ToggleRightDoor});
+        if (pre.deepSeekHumming) {
+            int r = actorRoom(pre, AnimatronicType::DeepSeek);
+            fresh.handleCommand({CommandType::OpenCamera});
+            fresh.handleCommand({CommandType::SelectCamera, r});
+            fresh.handleCommand({CommandType::ApplyBasin});
+            fresh.handleCommand({CommandType::CloseCamera});
+        }
+        fresh.update(1.f / 32.f);                  // 推进一步
+        for (const auto& e : fresh.drainEvents())
+            if (e.type == GameEventType::PowerResupply) sawResupply = true; // 补给事件
+    }
+    require(sawResupply, "No power resupply at hour boundary"); // 有补给
+    require(fresh.snapshot().power > powerBefore60 - 0.15f * 61.f,
+            "Resupply did not add power"); // 补给增加了电量（对比纯耗电）
+}
+
+// 测试 29：挑战修饰器——低电量开局 / 禁用检测 / 双倍耗电，可组合；
+// 禁用检测时检测命令被忽略；双倍耗电精确计费。
+void testChallengeModifiers() {
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed"); // 解锁
+    EndlessSettings es;                            // 无尽配置
+    es.modifiers = ModifierLowPower | ModifierNoDetect | ModifierDoubleDrain; // 三修饰器组合
+    es.totalPower = 100.f;                         // 基础电量
+    require(world.startEndlessNight(es, 42), "Modified endless rejected"); // 开局
+    const auto s0 = world.snapshot();              // 初始快照
+    require(std::abs(s0.power - 50.f) < 0.01f, "LowPower modifier did not halve power"); // 低电量减半
+    require(s0.modifierMask == es.modifiers, "Snapshot missing modifierMask"); // 修饰器掩码
+    // 禁用检测：开检测命令被忽略。
+    world.handleCommand({CommandType::ToggleLeftDetect});
+    world.handleCommand({CommandType::ToggleRightDetect});
+    require(!world.snapshot().leftDetectOn && !world.snapshot().rightDetectOn,
+            "NoDetect modifier allowed detectors"); // 检测开不了
+    // 双倍耗电：关左门 10 秒，扣电 = 0.15 × 2 × 10 = 3。
+    world.handleCommand({CommandType::ToggleLeftDoor});
+    const float p1 = world.snapshot().power;       // 关门时电量
+    world.update(10.f);                            // 推进 10 秒
+    const float p2 = world.snapshot().power;       // 10 秒后电量
+    require(std::abs((p1 - p2) - 3.f) < 0.02f, "DoubleDrain modifier not billing x2"); // 双倍计费
+    // 修饰器也适用于自定义夜。
+    CustomModeSettings cs;                         // 自定义配置
+    for (auto& a : cs.ai) a.enabled = false;       // 无 AI
+    cs.totalPower = 200.f;                         // 基础电量
+    cs.modifiers = ModifierLowPower;               // 低电量
+    require(world.startCustomNight(cs, 42), "Modified custom rejected"); // 开局
+    require(std::abs(world.snapshot().power - 100.f) < 0.01f,
+            "LowPower not applied to custom night"); // 自定义也减半
+}
+
+// 测试 30：无尽计分与终局——入侵后 GameOver，分数 = 存活秒数 × 难度系数，
+// 快照导出 endlessScore；难度系数随等级上升。
+void testEndlessScoring() {
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed");
+    EndlessSettings es;                            // 默认配置
+    require(world.startEndlessNight(es, 7), "Endless rejected"); // 种子 7（开门放任会入侵）
+    // 开门放任直到入侵。
+    for (int tick = 0; tick < 600 * 32; ++tick) {
+        world.update(1.f / 32.f);                  // 推进一步
+        world.drainEvents();                       // 清事件
+        const auto s = world.snapshot();           // 取快照
+        if (s.state == GameState::GameOver || s.state == GameState::Jumpscare) break;
+    }
+    // 推进到 GameOver（Jumpscare 过渡结束）。
+    for (int tick = 0; tick < 10 * 32; ++tick) {
+        if (world.snapshot().state == GameState::GameOver) break;
+        world.update(1.f / 32.f);
+        world.drainEvents();
+    }
+    const auto s = world.snapshot();               // 终局快照
+    require(s.state == GameState::GameOver, "Endless did not end on intrusion"); // 入侵终局
+    require(s.endlessScore > 0.f, "Endless score not computed"); // 有分数
+    // 分数 = 存活秒数 × 难度系数（系数 ≥ 1）。
+    require(s.endlessScore >= s.endlessElapsed, "Score below survival seconds"); // 系数≥1
+    require(std::abs(s.endlessScore - s.endlessElapsed * s.endlessMultiplier) < 0.5f,
+            "Score formula mismatch"); // 公式一致
+}
+
+// 测试 31：本地最高分榜——TOKEN_SCORES_V1 独立持久化，记录前 5 名，
+// 坏档拒绝，读档合并只增不减（保留两侧最高）。
+void testScoreBoardPersistence() {
+    ScoreBoard board;                              // 空榜
+    require(board.entries().empty(), "Fresh board not empty"); // 初始为空
+    board.submit(100.f, 120.f, 1);                 // 提交：分数/存活/等级
+    board.submit(500.f, 300.f, 3);                 // 更高分
+    board.submit(200.f, 180.f, 2);                 // 中间
+    require(board.entries().size() == 3, "Board size wrong"); // 3 条
+    require(board.entries()[0].score == 500.f, "Board not sorted desc"); // 降序
+    // 超过 5 条只留前 5。
+    board.submit(50.f, 60.f, 1);
+    board.submit(600.f, 400.f, 4);
+    board.submit(10.f, 20.f, 1);
+    require(board.entries().size() == 5, "Board not capped at 5"); // 上限 5
+    require(board.entries()[4].score == 50.f, "Lowest not trimmed"); // 裁掉最低
+    // 存读往返。
+    std::ostringstream out;                        // 输出流
+    require(board.save(out), "Score save failed"); // 写档
+    require(out.str().find("TOKEN_SCORES_V1") == 0, "Wrong scores magic"); // 魔数
+    ScoreBoard restored;                           // 新榜
+    std::istringstream in(out.str());              // 读流
+    require(restored.load(in), "Score load failed"); // 读档
+    require(restored.entries().size() == 5 && restored.entries()[0].score == 600.f,
+            "Score roundtrip lost data"); // 一致
+    // 坏档拒绝。
+    std::istringstream bad("NOT_SCORES 1\n");      // 坏魔数
+    require(!restored.load(bad), "Bad scores magic accepted"); // 拒绝
+    require(restored.entries()[0].score == 600.f, "Failed load modified board"); // 现榜不变
+    std::istringstream neg("TOKEN_SCORES_V1\n1\n-5 100 1\n"); // 负分数
+    require(!restored.load(neg), "Negative score accepted"); // 拒绝
+    // 合并只增不减：空榜读入有分榜 → 保留高分。
+    ScoreBoard empty;                              // 空榜
+    std::istringstream merge(out.str());           // 读有分档
+    require(empty.load(merge), "Merge load failed"); // 合并
+    require(empty.entries()[0].score == 600.f, "Merge lost high score"); // 保留
+}
+
+// 测试 32：无尽模式存档往返——SAVEGAME_V4 尾段含无尽状态（时长/等级/补给计时/修饰器），
+// 读档后继续推进两侧逐字节一致。
+void testEndlessSaveRoundtrip() {
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed");
+    EndlessSettings es;                            // 配置
+    es.modifiers = ModifierDoubleDrain;            // 双倍耗电
+    require(world.startEndlessNight(es, 42), "Endless rejected"); // 开局
+    world.handleCommand({CommandType::ToggleLeftDoor});
+    world.update(120.f);                           // 推进 2 分钟（过 2 个补给点）
+    std::ostringstream save;                       // 内存存档
+    require(world.saveGame(save), "Endless save failed"); // 写档
+    GameWorld restored;                            // 新世界
+    std::istringstream in(save.str());             // 读流
+    require(restored.loadGame(in), "Endless load failed"); // 读档
+    const auto a = world.snapshot(), b = restored.snapshot(); // 两侧快照
+    require(b.endlessMode && std::abs(a.endlessElapsed - b.endlessElapsed) < 1e-3f,
+            "Endless elapsed not restored"); // 时长一致
+    require(a.endlessLevel == b.endlessLevel && a.modifierMask == b.modifierMask,
+            "Endless level/modifiers not restored"); // 等级/修饰器一致
+    require(a.power == b.power, "Endless power not restored"); // 电量一致
+    world.update(60.f);                            // 原世界继续
+    restored.update(60.f);                         // 读档世界继续
+    std::ostringstream c, d;                       // 两侧再存档
+    require(world.saveGame(c) && restored.saveGame(d) && c.str() == d.str(),
+            "Endless state diverged after load"); // 完全一致
+}
 } // namespace
 
 int main() {
@@ -1294,6 +1513,12 @@ int main() {
         testNightEventSaveRoundtrip(); // 测试 24
         testNightEventCorruptSaves(); // 测试 25
         testNightFiveWithGeminiBalance(); // 测试 26
+        testSurgeEndNotification(); // 测试 27
+        testEndlessBasics();     // 测试 28
+        testChallengeModifiers(); // 测试 29
+        testEndlessScoring();    // 测试 30
+        testScoreBoardPersistence(); // 测试 31
+        testEndlessSaveRoundtrip(); // 测试 32
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）
