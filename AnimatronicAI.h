@@ -24,6 +24,8 @@ class DeepSeek;
 // 前置声明 DeepSeek（用于快捷指针）
 class DouBao;
 // 前置声明 DouBao（用于快捷指针）
+class Gemini;
+// 前置声明 Gemini（用于快捷指针，1.2 第二步）
 
 // 玩偶 AI 调度器：持有每个玩偶的对象（见各 AI 的头文件），聚合状态、移动与
 // 事件，对外保持原有接口。
@@ -46,9 +48,9 @@ public:
     void seed(std::uint32_t value) { rng_.seed(value); }
     // 固定随机种子（测试复现用）
     void saveState(std::ostream& os) const;
-    // 把配置和每个玩偶的状态写入流（存档）
-    bool loadState(std::istream& is, bool includesRandomState = true);
-    // 从流恢复配置和每个玩偶的状态（读档）
+    // 把配置和每个玩偶的状态写入流（存档，始终写当前全部角色）
+    bool loadState(std::istream& is, bool includesRandomState = true, int rosterCount = kAnimatronicCount);
+    // 从流恢复配置和每个玩偶的状态（读档）；rosterCount 为存档时的角色数（旧档 6，新档 7）
     void update(float dt, float nightElapsed, int watchedRoom,
                 bool leftDoorClosed = false, bool rightDoorClosed = false);
     // 每逻辑步更新所有玩偶
@@ -89,6 +91,16 @@ public:
     float douBaoUnseal() const;
     // 解封进度 0..1
 
+    // Gemini 特殊机制（1.2 第二步）
+    bool geminiDecoyActive() const;
+    // 假影是否激活
+    int geminiDecoyRoom() const;
+    // 假影所在监控房间（无则 -1）
+    float geminiDecoyTimer() const;
+    // 假影剩余秒数
+    bool geminiDecoyStarted() const;
+    // 本步是否刚投放假影（发事件用）
+
 private:
     void rebuildStates();
     // 把玩偶对象的当前状态拷进 states_
@@ -99,6 +111,8 @@ private:
     // DeepSeek 快捷指针（未上场则为 nullptr）
     DouBao* douBao_ = nullptr;
     // DouBao 快捷指针
+    Gemini* gemini_ = nullptr;
+    // Gemini 快捷指针（未上场则为 nullptr）
 
     std::vector<AnimatronicState> states_;
     // 聚合后的状态列表
@@ -117,6 +131,6 @@ private:
     GameRandom rng_{std::random_device{}()};
     // 共享随机源（可 seed 复现）
 
-    static constexpr int kStoryAnimatronics = 5;      // 正常夜推进登场的角色数（GPT..DeepSeek）
+    static constexpr int kStoryAnimatronics = 6;      // 正常夜推进登场的角色数（GPT..Gemini，1.2 第二步）
     static constexpr float kFakeClaudeChance = 0.4f;  // 彩蛋每夜触发概率（Claude 登场后）
 };

@@ -17,6 +17,8 @@
 // 引入 DeepSeek
 #include "FakeClaude.h"
 // 引入 FakeClaude
+#include "Gemini.h"
+// 引入 Gemini（1.2 第二步）
 
 #include <algorithm>
 // 引入 std::clamp 等
@@ -45,6 +47,8 @@ std::unique_ptr<Animatronic> makeAnimatronic(AnimatronicType type) {
     // 建 DeepSeek
     case AnimatronicType::FakeClaude: return std::make_unique<FakeClaude>();
     // 建 FakeClaude
+    case AnimatronicType::Gemini:     return std::make_unique<Gemini>();
+    // 建 Gemini（1.2 第二步）
     case AnimatronicType::Count:      break;
     // Count 不是真实角色，跳过
     }
@@ -63,6 +67,7 @@ AnimatronicAI& AnimatronicAI::operator=(AnimatronicAI&& other) noexcept {
     animatronics_ = std::move(other.animatronics_);
     deepSeek_ = std::exchange(other.deepSeek_, nullptr);
     douBao_ = std::exchange(other.douBao_, nullptr);
+    gemini_ = std::exchange(other.gemini_, nullptr);
     states_ = std::move(other.states_);
     movedIds_ = std::move(other.movedIds_);
     repelledIds_ = std::move(other.repelledIds_);
@@ -80,9 +85,13 @@ AnimatronicAI& AnimatronicAI::operator=(AnimatronicAI&& other) noexcept {
 void AnimatronicAI::reset(int night) {
     CustomModeSettings settings;
     // 局部配置，先按故事模式填
-    const int count = std::clamp(night, 1, kStoryAnimatronics); // 故事模式下登场的 AI 个数（1..5）
+    // 故事模式登场数：第 1..4 夜依次 1..4 个；第 5 夜在 DeepSeek 之外再加 Gemini 增援。
+    // FakeClaude 是彩蛋角色（下标 5），不计入推进登场数，单独按概率开关。
+    const int count = std::clamp(night, 1, 5);       // 推进登场的核心角色数（GPT..DeepSeek）
     for (int i = count; i < kAnimatronicCount; ++i) settings.ai[i].enabled = false;
-    // 把第 count 个之后的角色都关掉
+    // 把第 count 个之后的角色都关掉（含 FakeClaude 与 Gemini）
+    settings.ai[static_cast<int>(AnimatronicType::FakeClaude)].enabled = false; // 彩蛋先关，下面按概率开
+    if (night >= 5) settings.ai[static_cast<int>(AnimatronicType::Gemini)].enabled = true; // 第 5 夜 Gemini 增援
     // 彩蛋：Claude 登场后每夜有概率出现分身
     if (settings.ai[static_cast<int>(AnimatronicType::Claude)].enabled) {
         // 仅当 Claude 上场才掷彩蛋
@@ -108,6 +117,8 @@ void AnimatronicAI::reset(const CustomModeSettings& settings) {
     // 快捷指针清空
     douBao_ = nullptr;
     // 快捷指针清空
+    gemini_ = nullptr;
+    // Gemini 快捷指针清空
     states_.clear();
     // 状态列表清空
     movedIds_.clear();
@@ -134,6 +145,8 @@ void AnimatronicAI::reset(const CustomModeSettings& settings) {
         // 是 DeepSeek 就记录快捷指针
         if (auto* db = dynamic_cast<DouBao*>(ai.get())) douBao_ = db;
         // 是 DouBao 就记录快捷指针
+        if (auto* gm = dynamic_cast<Gemini*>(ai.get())) gemini_ = gm;
+        // 是 Gemini 就记录快捷指针
         animatronics_.push_back(std::move(ai));
         // 收进列表
     }
@@ -197,6 +210,9 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
         // 记录了入侵
     };
 
+    // Gemini 假影「刚投放」标记在 update 前清零（基类 beginStep 非虚）。
+    if (gemini_) gemini_->clearDecoyStarted();
+
     // DeepSeek 先处理（与原实现顺序一致）
     ctx.claudeGroupAtDoor = anyClaudeAtDoor();
     // 先算一次门口互斥状态
@@ -252,14 +268,19 @@ void AnimatronicAI::saveState(std::ostream& os) const {
 }
 
 // 读档：先读配置并按配置重建玩偶，再逐个恢复玩偶的动态状态。
-bool AnimatronicAI::loadState(std::istream& is, bool includesRandomState) {
+bool AnimatronicAI::loadState(std::istream& is, bool includesRandomState, int rosterCount) {
     float aggression = 0.f;                          // 暂存前进成功率
     if (!(is >> aggression) || !std::isfinite(aggression) || aggression < 0.f || aggression > 1.f)
         return false;
+    if (rosterCount < 1 || rosterCount > kAnimatronicCount) return false; // 角色数非法
     CustomModeSettings settings;                     // 重建用的配置
     for (int i = 0; i < kAnimatronicCount; ++i) {
         auto& s = settings.ai[i];                    // 该角色配置
-        if (!(is >> s.enabled >> s.moveSpeed >> s.restSeconds)) return false; // 读配置失败
+        if (i < rosterCount) {
+            if (!(is >> s.enabled >> s.moveSpeed >> s.restSeconds)) return false; // 读配置失败
+        } else {
+            s.enabled = false;                       // 存档时不存在的角色（如旧档无 Gemini）→ 不上场
+        }
     }
     if (!settings.isValid()) return false;
     reset(settings);                                 // 按配置重建玩偶（会重设 aggression_）
@@ -297,3 +318,12 @@ bool AnimatronicAI::douBaoDashing() const { return douBao_ && douBao_->dashing()
 // DouBao 是否冲刺
 float AnimatronicAI::douBaoUnseal() const { return douBao_ ? douBao_->unseal() : 0.f; }
 // DouBao 解封进度（未上场则 0）
+
+bool AnimatronicAI::geminiDecoyActive() const { return gemini_ && gemini_->decoyActive(); }
+// Gemini 假影是否激活（未上场则 false）
+int AnimatronicAI::geminiDecoyRoom() const { return gemini_ ? gemini_->decoyRoom() : -1; }
+// 假影所在监控房间（未上场则 -1）
+float AnimatronicAI::geminiDecoyTimer() const { return gemini_ ? gemini_->decoyTimer() : 0.f; }
+// 假影剩余秒数（未上场则 0）
+bool AnimatronicAI::geminiDecoyStarted() const { return gemini_ && gemini_->decoyStartedThisStep(); }
+// 本步是否刚投放假影

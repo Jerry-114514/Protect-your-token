@@ -33,9 +33,11 @@ val snapshot(){
     FIELD(cameraOpen);FIELD(currentCamera);FIELD(deepSeekHumming);FIELD(deepSeekCrawling);
     FIELD(deepSeekNeutralized);FIELD(deepSeekHumTimer);FIELD(deepSeekVentSteps);
     FIELD(douBaoDashing);FIELD(douBaoUnseal);FIELD(paused);FIELD(intruderId);
+    FIELD(geminiDecoyActive);FIELD(geminiDecoyRoom);FIELD(geminiDecoyTimer);
+    FIELD(powerSurgeTimer);FIELD(cameraStaticTimer);
 #undef FIELD
     auto actors=val::array();
-    const char* types[]={"GPT","Claude","Qwen","DouBao","DeepSeek","FakeClaude"};
+    const char* types[]={"GPT","Claude","Qwen","DouBao","DeepSeek","FakeClaude","Gemini"};
     const char* routes[]={"left","right","vent"};
     for(const auto& a:s.animatronics){
         auto item=val::object();
@@ -67,7 +69,8 @@ val snapshot(){
 val events(){
     const char* names[]={"HourChanged","PowerOut","JumpscareTriggered","Victory","AnimatronicMoved",
                          "DoorSound","CameraNoise","Noise","DeepSeekHumming","DeepSeekCrawling","DeepSeekNeutralized",
-                         "AnimatronicRepelled","AchievementUnlocked"};
+                         "AnimatronicRepelled","AchievementUnlocked",
+                         "GeminiDecoy","PowerSurge","CameraStatic","VentNoise"};
     auto result=val::array();
     for(const auto& e:world.drainEvents()){
         auto item=val::object();item.set("type",std::string(names[static_cast<int>(e.type)]));

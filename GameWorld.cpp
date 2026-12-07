@@ -43,6 +43,7 @@ void GameWorld::startNight(int night) {
     beginNight();                               // 公共复位
     power_.reset();                             // 满电
     ai_.reset(night_);                          // 按夜数创建玩偶（含分身彩蛋）
+    eventsNight_.reset(nightSeed_, true, night_); // 故事模式启用随机夜间事件（第 1 夜教学夜豁免持续型）
 }
 
 // 输入作弊码：只有 "114514" 能解锁自定义模式。
@@ -61,12 +62,14 @@ bool GameWorld::startCustomNight(const CustomModeSettings& settings) {
     beginNight();                        // 公共复位（不掷故事彩蛋、不重复重置 AI）
     power_.reset(settings);              // 覆盖电力配置
     ai_.reset(settings);                 // 按配置创建玩偶
+    eventsNight_.reset(nightSeed_, false); // 自定义夜默认关闭随机事件（保持纯净可精确计费）
     return true;                         // 成功
 }
 
 // 自定义模式开局（带种子）：先固定随机种子再开局。
 bool GameWorld::startCustomNight(const CustomModeSettings& settings, std::uint32_t seed) {
     if (!customUnlocked_ || !settings.isValid()) return false; // 未解锁/非法 → 拒绝
+    nightSeed_ = seed;                   // 记录种子（事件 RNG 派生用）
     ai_.seed(seed);                      // 固定随机种子
     return startCustomNight(settings);   // 走无种子版本的逻辑
 }
@@ -89,6 +92,7 @@ bool GameWorld::loadProgress(std::istream& input) {
 
 // 带种子开局：先固定随机种子再按故事模式开局。
 void GameWorld::startNight(int night, std::uint32_t seed) {
+    nightSeed_ = seed;                    // 记录种子（事件 RNG 派生用）
     ai_.seed(seed);                       // 固定随机种子
     startNight(night);                    // 走无种子版本的逻辑
 }
@@ -226,7 +230,15 @@ void GameWorld::advanceStep() {
     if (state_ == GameState::Playing || state_ == GameState::PowerOutage) {
         nightElapsed_ += dt;                 // 时钟持续推进（含停电期间）
 
+        // 随机夜间事件推进（Playing/PowerOutage 都推进计时，但只在 Playing 结算耗电）。
+        const auto nightEvent = eventsNight_.update(dt);
+        if (nightEvent.surgeStarted) emit(GameEventType::PowerSurge);   // 电涌开始
+        if (nightEvent.staticStarted) emit(GameEventType::CameraStatic); // 干扰开始
+        if (nightEvent.ventNoise) emit(GameEventType::VentNoise);        // 管道异响
+
         if (state_ == GameState::Playing) {
+            // 电涌倍率：先乘到电力系统，再结算（统计与快照 drainRate 自动一致）。
+            power_.setEventDrainFactor(eventsNight_.drainMultiplier());
             // 统计埋点：设备使用时长与分系统耗电归属（与电量结算同一步，帧率无关）。
             accumulateStats(dt);
             power_.update(dt, leftDoorClosed_, rightDoorClosed_,
@@ -267,6 +279,11 @@ void GameWorld::advanceStep() {
             emit(GameEventType::AnimatronicMoved, id, actor.room); // 发移动事件
             if (actor.type == AnimatronicType::DouBao) emit(GameEventType::Noise, id); // DouBao 附声响
         }
+
+        // Gemini 假影投放事件（room = 假影所在监控房间）。
+        if (ai_.geminiDecoyStarted())
+            emit(GameEventType::GeminiDecoy, static_cast<int>(AnimatronicType::Gemini),
+                 ai_.geminiDecoyRoom());
 
         // 成功拦截事件与计数（真身被门挡回 / DouBao 冲刺被挡）。
         for (int id : ai_.repelledIds()) {
@@ -333,6 +350,11 @@ GameSnapshot GameWorld::snapshot() const {
     s.nightStats = nightStats_;               // 本夜统计（1.2）
     s.lifetime = stats_.lifetime();           // 生涯档案（1.2）
     s.unlockedMask = stats_.unlockedMask();   // 成就解锁位图（1.2）
+    s.geminiDecoyActive = ai_.geminiDecoyActive(); // Gemini 假影激活（1.2 第二步）
+    s.geminiDecoyRoom = ai_.geminiDecoyRoom();     // 假影房间
+    s.geminiDecoyTimer = ai_.geminiDecoyTimer();   // 假影倒计时
+    s.powerSurgeTimer = eventsNight_.surgeTimer(); // 电涌剩余
+    s.cameraStaticTimer = eventsNight_.staticTimer(); // 干扰剩余
     return s;                                 // 返回快照
 }
 
@@ -364,7 +386,7 @@ bool GameWorld::saveGame(std::ostream& output) const {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17);
-    out << "SAVEGAME_V3\n";
+    out << "SAVEGAME_V4\n";                   // 1.2 第二步：V4 = V3 + 夜间事件尾段
     out << static_cast<int>(state_) << ' ' << night_ << ' '
         << customMode_ << ' ' << customUnlocked_ << ' '
         << totalPower_ << ' ' << nightElapsed_ << ' '
@@ -378,6 +400,7 @@ bool GameWorld::saveGame(std::ostream& output) const {
     cameras_.saveState(out);                  // 摄像头
     out << '\n';
     ai_.saveState(out);                       // AI
+    eventsNight_.saveState(out);              // 夜间事件状态 + 独立 RNG（V4 尾段）
     if (!out) return false;
     const std::string data = out.str();
     return static_cast<bool>(output.write(data.data(), static_cast<std::streamsize>(data.size())));
@@ -391,14 +414,19 @@ bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     loaded.stats_ = stats_;
     loaded.nightStats_ = NightStats{};
     loaded.nightStats_.statsValid = false;
+    // 读档后按恢复的事件状态重设电涌倍率（eventDrainFactor_ 不持久化）。
+    loaded.power_.setEventDrainFactor(loaded.eventsNight_.drainMultiplier());
     *this = std::move(loaded);
     return true;
 }
 
 bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
     std::string magic;                        // 版本魔数
-    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2" && magic != "SAVEGAME_V3")) return false;
+    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2" &&
+                           magic != "SAVEGAME_V3" && magic != "SAVEGAME_V4")) return false;
     const bool includesRandomState = magic != "SAVEGAME_V1";
+    const bool hasNightEvents = magic == "SAVEGAME_V4"; // V4 才有夜间事件尾段
+    const bool hasDoorRate = magic == "SAVEGAME_V3" || magic == "SAVEGAME_V4"; // V3/V4 带门耗电
     int state = 0;                            // 顶层状态（先读成 int）
     if (!(in >> state >> night_ >> customMode_ >> customUnlocked_
               >> totalPower_ >> nightElapsed_ >> pendingTime_ >> currentHour_))
@@ -415,9 +443,16 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
         !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
         !std::isfinite(jumpscareTimer_) || jumpscareTimer_ < 0.f || jumpscareTimer_ > kJumpscareDuration)
         return false;
-    if (!power_.loadState(in, magic == "SAVEGAME_V3", includesRandomState ? legacy : LegacyBalance::V09)) return false;  // 电力读失败
+    if (!power_.loadState(in, hasDoorRate, includesRandomState ? legacy : LegacyBalance::V09)) return false;  // 电力读失败
     if (!cameras_.loadState(in)) return false;// 摄像头读失败
-    if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState)) return false;
+    // V4 存档含 Gemini（7 角色）；V1/V2/V3 旧档只有 6 角色，读档时 Gemini 不上场。
+    const int rosterCount = hasNightEvents ? kAnimatronicCount : kAnimatronicCount - 1;
+    if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState, rosterCount)) return false;
+    if (hasNightEvents) {
+        if (!eventsNight_.loadState(in)) return false; // V4 事件尾段读失败/非法
+    } else {
+        eventsNight_.reset(0, false);         // V1/V2/V3 旧档：无事件状态（清零、关闭）
+    }
     in >> std::ws;
     if (in.bad() || !in.eof()) return false;
     // 状态与角色一致性：游玩/停电档不允许已有角色入侵（读档后会立刻跳杀）；

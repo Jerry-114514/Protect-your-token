@@ -3464,12 +3464,18 @@ const ROSTER = [
 
 ROSTER.push({...ROSTER[1], type:'FakeClaude', setupName:'SubClaude',
   tagline:'分身只干扰检测', intro:'与 Claude 共用左门，等待结束后离开。'});
+ROSTER.push({
+  type: 'Gemini', short: 'Gemini', name: 'Gemini 3.5 Pro', route: 'right', routeLabel: '右门',
+  color: '#8fa2ff', soft: 'rgba(143, 162, 255, .17)', glow: 'rgba(143, 162, 255, .28)',
+  tagline: '监控里的声音诱饵',
+  intro: '第 5 夜增援。会在监控里放假影引开你；用右检测甄别真身，被盯着会冻结。'
+});
 const ROSTER_BY_TYPE = Object.fromEntries(ROSTER.map(a => [a.type, a]));
 /* ------------------------------ avatars ------------------------------ */
 
 const portraitNames = {
   GPT:'GPT', Claude:'Claude', FakeClaude:'Claude',
-  Qwen:'QWen', DouBao:'DouBao', DeepSeek:'DeepSeek'
+  Qwen:'QWen', DouBao:'DouBao', DeepSeek:'DeepSeek', Gemini:'Gemini'
 };
 
 function avatarImage(type) {
@@ -4441,6 +4447,24 @@ function consumeEvents() {
         persistStats();
         break;
       }
+      case 'GeminiDecoy':
+        addLog(`监控 CAM ${pad2(event.room + 1)} 出现可疑重影……用检测甄别`, 'warn');
+        toast('Gemini 投放了声音诱饵');
+        sound.play('camera');
+        break;
+      case 'PowerSurge':
+        addLog('电涌！耗电暂时翻倍', 'danger');
+        toast('⚡ 电涌 · 耗电翻倍');
+        sound.play('alarm');
+        break;
+      case 'CameraStatic':
+        addLog('监控信号受到干扰', 'warn');
+        sound.play('camera');
+        break;
+      case 'VentNoise':
+        addLog('管道里传来异响', 'warn');
+        sound.play('thud');
+        break;
       default:
         break;
     }
@@ -4563,16 +4587,21 @@ function renderCamera(snap) {
   });
   if (refs.camClose) refs.camClose.disabled = snap.state !== 'Playing';
 
+  // 监控干扰：雪花效果（纯画面，不影响判定）。
+  refs.feed.classList.toggle('is-static', snap.cameraStaticTimer > 0);
+
   if (snap.cameraOpen && snap.currentCamera >= 0) {
     const room = snap.currentCamera;
     const people = snap.animatronics.filter(a => a.room === room && isVisibleAi(a, snap));
+    // Gemini 声音诱饵：假影也画进当前房间（检测不会报警，需甄别）。
+    const decoyHere = snap.geminiDecoyActive && snap.geminiDecoyRoom === room;
     const sig = [
       room,
       people.map(a => `${a.id}:${a.room}:${a.atDoor}:${a.type}`).join(','),
       snap.deepSeekHumming,
       snap.deepSeekNeutralized,
       snap.deepSeekCrawling, Math.floor(snap.douBaoUnseal*100), snap.douBaoDashing,
-      snap.state
+      snap.state, decoyHere ? 'D' : ''
     ].join('|');
 
     if (room !== ui.feedRoom) {
@@ -4582,14 +4611,14 @@ function renderCamera(snap) {
 
     if (sig !== ui.feedSig) {
       ui.feedSig = sig;
-      refs.feedActors.innerHTML = people.map((a, index) => {
+      const slots = [
+        { x: 19, y: 19 }, { x: 38, y: 23 }, { x: 57, y: 18 },
+        { x: 76, y: 22 }, { x: 48, y: 36 }
+      ];
+      const actorHtml = people.map((a, index) => {
         const def = ROSTER_BY_TYPE[a.type];
-        const slots = [
-          { x: 19, y: 19 }, { x: 38, y: 23 }, { x: 57, y: 18 },
-          { x: 76, y: 22 }, { x: 48, y: 36 }
-        ];
         const slot = slots[index % slots.length];
-        const frozen = a.type === 'GPT' && !a.atDoor && snap.state === 'Playing';
+        const frozen = (a.type === 'GPT' || a.type === 'Gemini') && !a.atDoor && snap.state === 'Playing';
         let tag = routeLabel(a.route);
         if (a.atDoor) tag = '门口';
         if (a.type === 'DouBao') tag=snap.douBaoDashing?'冲刺中':'解封 '+Math.floor(snap.douBaoUnseal*100)+'%';
@@ -4606,7 +4635,20 @@ function renderCamera(snap) {
             <span class="actor-tag">${tag}</span>
           </div>
         `;
-      }).join('');
+      });
+      // Gemini 假影：半透明重影，标签提示「重影」，与真身区分。
+      if (decoyHere) {
+        const def = ROSTER_BY_TYPE.Gemini;
+        const slot = slots[people.length % slots.length];
+        actorHtml.push(`
+          <div class="actor is-decoy" style="left:${slot.x}%;bottom:${slot.y}%;--actor-glow:${def.glow};--actor-line:${def.color};--actor-fill:${def.soft};opacity:.45">
+            <div class="actor-avatar">${avatarImage('Gemini')}</div>
+            <span class="actor-name">${def.short}？</span>
+            <span class="actor-tag">信号重影</span>
+          </div>
+        `);
+      }
+      refs.feedActors.innerHTML = actorHtml.join('');
     }
 
     refs.feedCamNo.textContent = ROOMS[room].code;
@@ -4673,8 +4715,10 @@ function renderHUD(snap) {
   refs.riceState.style.color = snap.state === 'GameOver' || snap.state === 'Jumpscare' ? 'var(--coral)' : '';
   refs.officeHint.textContent =
     snap.state === 'PowerOutage' ? '所有系统离线' :
+    snap.powerSurgeTimer > 0 ? `电涌！耗电翻倍 ${snap.powerSurgeTimer.toFixed(1)}s` :
     snap.deepSeekCrawling ? '管道里有动静' :
     snap.deepSeekHumming ? '哼唱声从某个房间传来' :
+    snap.geminiDecoyActive ? '监控里有可疑重影' :
     snap.leftDoorAI || snap.rightDoorAI ? '门口有动静' :
     lowPower ? 'token 不足' : '一切安静';
 
@@ -4695,7 +4739,9 @@ function renderPower(snap) {
   refs.powerTrack.classList.toggle('is-low', percent <= 25);
   refs.powerTrack.classList.toggle('is-mid', percent > 25 && percent <= 55);
   refs.tokenBlock.classList.toggle('is-low', percent <= 25);
-  setText(refs.drainRate, `当前消耗 ${rate.toFixed(2)} / 秒`);
+  setText(refs.drainRate, snap.powerSurgeTimer > 0
+    ? `当前消耗 ${rate.toFixed(2)} / 秒 ⚡电涌×2`
+    : `当前消耗 ${rate.toFixed(2)} / 秒`);
   setText(refs.powerEta, snap.state === 'PowerOutage'
     ? '已耗尽'
     : snap.power <= 0 ? '已耗尽' : rate === 0 ? '当前不耗电' : `可撑 ${formatDuration(snap.power / rate)}`);

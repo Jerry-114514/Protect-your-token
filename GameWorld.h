@@ -11,6 +11,8 @@
 // 引入摄像头子系统
 #include "StatsSystem.h"
 // 引入生涯统计与成就系统（1.2）
+#include "NightEvents.h"
+// 引入随机夜间事件系统（1.2 第二步）
 
 #include <cstdint>
 // 引入 std::uint32_t
@@ -108,6 +110,8 @@ private:
     CameraSystem cameras_;// 摄像头子系统
     StatsSystem stats_;   // 生涯统计与成就系统（1.2）
     NightStats nightStats_; // 本夜统计累计器（读档恢复的夜 statsValid=false）
+    NightEvents eventsNight_; // 随机夜间事件调度（1.2 第二步，故事模式启用）
+    std::uint32_t nightSeed_ = 0; // 本夜种子（事件 RNG 派生用）
 
     std::vector<GameEvent> events_;           // 本帧待取走的事件队列
 

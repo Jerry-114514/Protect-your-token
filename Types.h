@@ -54,7 +54,12 @@ enum class GameEventType {
     DeepSeekNeutralized, // 铁盆成功带上
     // —— 1.2 新增：只在尾部追加，保持既有枚举下标不变（跨端 parity 按下标比对）——
     AnimatronicRepelled, // 成功拦截：真身被关着的门挡回（animatronicId 是被挡回者）
-    AchievementUnlocked  // 成就解锁（room 字段复用为成就 id，同 HourChanged 先例）
+    AchievementUnlocked, // 成就解锁（room 字段复用为成就 id，同 HourChanged 先例）
+    // —— 1.2 第二步：Gemini 与随机夜间事件（继续只在尾部追加）——
+    GeminiDecoy,         // Gemini 投放声音诱饵（room = 假影所在监控房间）
+    PowerSurge,          // 电涌开始（持续期间耗电翻倍）
+    CameraStatic,        // 监控干扰开始（画面雪花，不影响判定）
+    VentNoise            // 管道异响（瞬时声响）
 };
 
 // 一条事件的数据载体
@@ -79,6 +84,7 @@ enum class AnimatronicType {
     DouBao      = 3, // DouBao（左门，两阶段）
     DeepSeek    = 4,  // DeepSeek V4.1 Flash（走管道）
     FakeClaude  = 5,  //claude的子智能体（分身，只捣乱不入侵）
+    Gemini      = 6,  // Gemini 3.5 Pro（右门，声音诱饵：监控里放假影）
     Count           //角色种类数，不是真实角色
 };
 
@@ -91,6 +97,7 @@ inline const char* animatronicName(AnimatronicType type) {
     case AnimatronicType::Qwen:     return "Qwen 4 Max";       // Qwen 的名字
     case AnimatronicType::DouBao:   return "DouBao";           // DouBao 的名字
     case AnimatronicType::DeepSeek: return "DeepSeek V4.1 Flash"; // DeepSeek 的名字
+    case AnimatronicType::Gemini:   return "Gemini 3.5 Pro";   // Gemini 的名字
     case AnimatronicType::Count: return "?";                   // Count 不是真实角色
     }
     return "?"; // 兜底：未知类型返回 ?
@@ -161,4 +168,11 @@ struct GameSnapshot {
     NightStats nightStats;             // 本夜统计累计（读档恢复的夜 statsValid=false）
     LifetimeStats lifetime;            // 生涯档案（跨夜累计）
     std::uint32_t unlockedMask = 0;    // 成就解锁位图
+
+    // —— 1.2 第二步：Gemini 诱饵与随机夜间事件（尾部追加）——
+    bool geminiDecoyActive = false;    // Gemini 假影是否激活
+    int geminiDecoyRoom = -1;          // 假影所在监控房间（0..3；无则 -1）
+    float geminiDecoyTimer = 0.f;      // 假影剩余秒数
+    float powerSurgeTimer = 0.f;       // 电涌剩余秒数（>0 时耗电翻倍）
+    float cameraStaticTimer = 0.f;     // 监控干扰剩余秒数（>0 时画面雪花）
 };

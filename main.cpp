@@ -47,6 +47,10 @@ const char* eventName(GameEventType t) {
     case GameEventType::DeepSeekNeutralized:return "DeepSeekNeutralized"; // DeepSeek 扣盆
     case GameEventType::AnimatronicRepelled:return "AnimatronicRepelled"; // 成功拦截（1.2）
     case GameEventType::AchievementUnlocked:return "AchievementUnlocked"; // 成就解锁（1.2）
+    case GameEventType::GeminiDecoy:        return "GeminiDecoy";         // Gemini 假影（1.2 第二步）
+    case GameEventType::PowerSurge:         return "PowerSurge";          // 电涌
+    case GameEventType::CameraStatic:       return "CameraStatic";        // 监控干扰
+    case GameEventType::VentNoise:          return "VentNoise";           // 管道异响
     }
     return "?"; // 兜底
 }

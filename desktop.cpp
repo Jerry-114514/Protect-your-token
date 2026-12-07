@@ -102,7 +102,7 @@ class Desktop {
     sf::RenderWindow win;
     sf::Clock clock;
     sf::Texture atlas;
-    std::array<sf::Texture,5> portraits;
+    std::array<sf::Texture,6> portraits; // GPT/Claude/Qwen/DouBao/DeepSeek/Gemini（FakeClaude 复用 Claude）
     GameWorld world;
     CustomModeSettings cfg;
     fs::path dir;
@@ -186,7 +186,7 @@ class Desktop {
         button(x,y,140,field==id?input+" _":decimal(value(id)),[this,id]{field=id;input.clear();note="输入数值，回车确认，Esc 取消";});
     }
     bool loadPortraits(){
-        const std::array<const char*,5> names{"GPT.jpg","Claude.jpg","QWen.jpg","DouBao.jpg","DeepSeek.jpg"};
+        const std::array<const char*,6> names{"GPT.jpg","Claude.jpg","QWen.jpg","DouBao.jpg","DeepSeek.jpg","Gemini.jpg"};
         const auto directory=applicationDirectory()/"art"/"portraits";
         for(std::size_t i=0;i<names.size();++i){
             if(!portraits[i].loadFromFile(directory/names[i]))return false;
@@ -196,7 +196,9 @@ class Desktop {
     }
     void portrait(AnimatronicType type,float x,float y,float size){
         if(type==AnimatronicType::FakeClaude)type=AnimatronicType::Claude;
-        const auto& texture=portraits.at(static_cast<std::size_t>(type));
+        // 立绘数组下标：0..4 同枚举；Gemini(6) 映射到 5（FakeClaude 已复用 Claude）。
+        const std::size_t index=type==AnimatronicType::Gemini?5:static_cast<std::size_t>(type);
+        const auto& texture=portraits.at(index);
         const auto dims=texture.getSize();
         const float scale=size/static_cast<float>(std::max(dims.x,dims.y));
         sf::Sprite sprite(texture);
@@ -245,6 +247,14 @@ class Desktop {
                 text(580,188+25.f*count,animatronicName(a.type),17);++count;
                 if(a.type==AnimatronicType::DouBao)text(580,367,s.douBaoDashing?"冲刺中":"解封 "+std::to_string(int(100*s.douBaoUnseal))+"%",18);
             }
+            // Gemini 声音诱饵：假影也画在当前监控房间（半透明 tint 区分），检测不会报警。
+            if(s.geminiDecoyActive && s.geminiDecoyRoom==s.currentCamera){
+                portrait(AnimatronicType::Gemini,62+82.f*count,258,78);
+                text(580,188+25.f*count,"Gemini？（信号重影）",17,sf::Color(150,170,255));++count;
+            }
+            // 监控干扰：雪花提示（纯画面效果，不影响判定）。
+            if(s.cameraStaticTimer>0.f)
+                text(580,168,"信号干扰  "+decimal(s.cameraStaticTimer)+" 秒",18,sf::Color(200,200,210));
         }else{
             text(580,198,std::string("左门  ")+(s.leftDoorClosed?"关闭":"开启")+"   "+(s.leftDetectOn?(s.leftDoorAI?"发现目标":"无人"):"探测关闭"));
             text(580,242,std::string("右门  ")+(s.rightDoorClosed?"关闭":"开启")+"   "+(s.rightDetectOn?(s.rightDoorAI?"发现目标":"无人"):"探测关闭"));
@@ -259,6 +269,9 @@ class Desktop {
             text(580,362,"哼唱倒计时  "+decimal(std::max(0.f,s.deepSeekHumTimer))+" 秒",18,s.deepSeekHumTimer<4.f?sf::Color(255,120,110):mint);
         const bool lowPower=!outage && s.power<=s.totalPower*.25f;
         if(lowPower)text(580,388,"电量不足 25%，减少门和监控使用",17,sf::Color(255,176,120));
+        // 电涌警告：耗电翻倍倒计时。
+        if(s.powerSurgeTimer>0.f)
+            text(580,427,"电涌！耗电翻倍  "+decimal(s.powerSurgeTimer)+" 秒",18,sf::Color(255,120,110));
         text(580,405,outage?"电力耗尽":s.state==GameState::Jumpscare?"入侵警报":s.deepSeekHumming?"听到哼唱，检查监控":signal,17,mint);
         for(int i=0;i<9;++i)button(55+(i%5)*172,455+(i/5)*52,162,actions[i],[this,i]{action(i);});
     }
@@ -390,6 +403,10 @@ public:
                     if(e.type==GameEventType::Noise)signal="左侧传来脚步声";
                     if(e.type==GameEventType::JumpscareTriggered)signal="入侵者  "+std::string(animatronicName(static_cast<AnimatronicType>(e.animatronicId)));
                     if(e.type==GameEventType::AnimatronicRepelled)signal="成功拦截  "+std::string(animatronicName(static_cast<AnimatronicType>(e.animatronicId)));
+                    if(e.type==GameEventType::GeminiDecoy)signal="监控里出现可疑重影……用检测甄别";
+                    if(e.type==GameEventType::PowerSurge)signal="电涌！耗电暂时翻倍";
+                    if(e.type==GameEventType::CameraStatic)signal="监控信号受到干扰";
+                    if(e.type==GameEventType::VentNoise)signal="管道里传来异响";
                     if(e.type==GameEventType::AchievementUnlocked){
                         achievementNote="成就解锁  ·  "+std::string(achievementName(static_cast<AchievementId>(e.room)));
                         signal=achievementNote;stats();

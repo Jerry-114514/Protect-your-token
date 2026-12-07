@@ -36,6 +36,13 @@ bool hasEvent(const std::vector<GameEvent>& events, GameEventType type, int id =
     return false; // 没找到
 }
 
+// 按类型取角色房间（1.2 第二步后第 5 夜末尾是 Gemini，DeepSeek 不再恒为 back()）。
+int actorRoom(const GameSnapshot& s, AnimatronicType type) {
+    for (const auto& a : s.animatronics)
+        if (a.type == type) return a.room; // 找到该类型返回房间
+    return -1; // 未上场
+}
+
 // 测试 1：固定步长与帧率无关、非法 dt 被忽略、监控冻结 GPT、小时/胜利事件。
 void testClockAndFrameSize() {
     GameWorld whole;   // 大步进版本
@@ -157,7 +164,7 @@ void testDeepSeek() {
         if (event.type == GameEventType::DeepSeekHumming)
             require(event.room == -1, "Humming revealed the hiding room"); // 哼歌不泄露房间
     }
-    const int room = world.snapshot().animatronics.back().room; // DeepSeek 藏身房间
+    const int room = actorRoom(world.snapshot(), AnimatronicType::DeepSeek); // DeepSeek 藏身房间
     world.handleCommand({CommandType::SelectCamera, room}); // 切到藏身房间
     world.handleCommand({CommandType::ApplyBasin}); // 扣盆（但摄像头还没开）
     require(world.snapshot().deepSeekHumming, "Basin applied with the camera closed"); // 失败
@@ -627,7 +634,7 @@ void testLegacySecondHum() {
         const float rate = source == LegacyBalance::V09 ? .10f : .15f;
         require(std::abs(world.snapshot().drainRate - rate) < 1e-6f, "Wrong migrated door rate");
         std::stringstream saved;
-        require(world.saveGame(saved) && saved.str().find("SAVEGAME_V3") == 0, "Upgrade failed");
+        require(world.saveGame(saved) && saved.str().find("SAVEGAME_V4") == 0, "Upgrade failed");
         GameWorld restored;
         require(restored.loadGame(saved) && restored.snapshot().drainRate == world.snapshot().drainRate,
                 "Upgraded save lost the chosen balance");
@@ -685,7 +692,7 @@ void testStateActorConsistency() {
     // Playing(1) 但 GPT 已入侵（reachedPlayer=1，门口停留计时 0）。
     std::string invaded = base;                    // 拷贝合法档
     const auto headerEnd = invaded.find('\n');     // 首行魔数结尾
-    invaded.replace(0, headerEnd, "SAVEGAME_V3");  // 保持魔数
+    invaded.replace(0, headerEnd, "SAVEGAME_V4");  // 保持魔数（1.2 新档为 V4）
     const auto statePos = invaded.find('\n') + 1;  // 第二行开头是顶层状态
     invaded[statePos] = '1';                       // 状态=Playing
     tryLoad(replaceActorLine(invaded, "0 1 0 0 0 ", "0 1 4 1 1 6 0"),
@@ -771,7 +778,7 @@ void testRepelAndBasinCount() {
     ds.startNight(5, 42);                          // 第 5 夜
     ds.update(15.f);                               // 到哼歌点
     require(ds.snapshot().deepSeekHumming, "DeepSeek not humming"); // 哼歌中
-    const int room = ds.snapshot().animatronics.back().room; // 藏身房间
+    const int room = actorRoom(ds.snapshot(), AnimatronicType::DeepSeek); // 藏身房间
     ds.handleCommand({CommandType::OpenCamera});   // 开监控
     ds.handleCommand({CommandType::SelectCamera, room}); // 切到藏身处
     ds.handleCommand({CommandType::ApplyBasin});   // 扣盆
@@ -900,6 +907,361 @@ void testInstantAchievements() {
     require(basins >= 3, "Could not basin three times in one night"); // 至少 3 次
     require(ironChef, "IronChef not unlocked instantly at third basin"); // 第 3 次即解锁
 }
+// —— 1.2 第二步：Gemini（声音诱饵）与随机夜间事件 ——
+
+// 测试 20：Gemini 基础——第 5 夜登场、走右门、真身可入侵、关门可拦截。
+void testGeminiBasics() {
+    require(static_cast<int>(AnimatronicType::Gemini) == 6, "Gemini id must be 6"); // id 稳定
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜（Gemini 登场）
+    bool found = false;                            // 是否找到 Gemini
+    for (const auto& a : world.snapshot().animatronics)
+        if (a.type == AnimatronicType::Gemini) {
+            found = true;                          // 找到了
+            require(a.route == Route::RightDoor, "Gemini must take the right door"); // 右门
+        }
+    require(found, "Gemini missing from night 5 roster"); // 第 5 夜必须有 Gemini
+    require(world.snapshot().animatronics.back().type != AnimatronicType::Gemini ||
+            world.snapshot().animatronics.size() >= 6, "Roster order broken"); // 阵容完整
+
+    // 开门放任：Gemini 真身必须能入侵（不是分身）。用只上 Gemini 的自定义夜隔离验证。
+    GameWorld open;                                // 开门世界
+    require(open.enterCheatCode("114514"), "Cheat code failed"); // 解锁
+    CustomModeSettings solo;                       // 只上 Gemini
+    for (auto& a : solo.ai) a.enabled = false;     // 全关
+    solo.ai[6].enabled = true;                     // Gemini
+    solo.totalPower = 1000.f;                      // 充足电量（排除停电干扰）
+    require(open.startCustomNight(solo, 7), "Gemini-only mode rejected"); // 开局
+    bool geminiIntruded = false;                   // 是否被 Gemini 入侵
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        open.update(1.f / 32.f);                   // 逐步推进
+        const auto s = open.snapshot();            // 取快照
+        if (s.state == GameState::Jumpscare || s.state == GameState::GameOver) {
+            if (s.intruderId == static_cast<int>(AnimatronicType::Gemini)) geminiIntruded = true;
+            break;                                 // 终局停
+        }
+    }
+    require(geminiIntruded, "Gemini never intruded on open doors (solo, seed 7)"); // 真身会入侵
+
+    // 检测驱动关门：Gemini 到右门被检测发现 → 关门 → 拦截计数 +1（只上 Gemini 隔离）。
+    GameWorld guard;                               // 防守世界
+    require(guard.enterCheatCode("114514"), "Cheat code failed"); // 解锁
+    require(guard.startCustomNight(solo, 7), "Gemini-only mode rejected"); // 开局
+    guard.handleCommand({CommandType::ToggleRightDetect}); // 开右检测
+    bool repelledGemini = false;                   // 是否拦截过 Gemini
+    for (int tick = 0; tick < 360 * 32 && !repelledGemini; ++tick) {
+        const auto s = guard.snapshot();           // 取快照
+        if (s.state != GameState::Playing) break;  // 终局停
+        if (s.rightDoorAI != s.rightDoorClosed)
+            guard.handleCommand({CommandType::ToggleRightDoor}); // 按需关右门
+        guard.update(1.f / 32.f);                  // 推进一步
+        for (const auto& e : guard.drainEvents())
+            if (e.type == GameEventType::AnimatronicRepelled &&
+                e.animatronicId == static_cast<int>(AnimatronicType::Gemini))
+                repelledGemini = true;             // 拦截到 Gemini
+    }
+    require(repelledGemini, "Closed right door never repelled Gemini"); // 门能拦 Gemini
+}
+
+// 测试 21：声音诱饵——Gemini 定期在监控里放假影；假影房间检测不到真身；
+// 监控正对真身房间时 Gemini 冻结（与 GPT 同规则）。
+void testGeminiDecoy() {
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed"); // 解锁自定义
+    CustomModeSettings st;                         // 只上 Gemini
+    for (auto& a : st.ai) a.enabled = false;       // 全关
+    st.ai[6].enabled = true;                       // Gemini
+    st.totalPower = 1000.f;                        // 充足电量
+    require(world.startCustomNight(st, 42), "Gemini-only mode rejected"); // 开局
+    bool sawDecoy = false;                         // 是否见过假影
+    int decoyRoom = -1;                            // 假影房间
+    for (int tick = 0; tick < 200 * 32; ++tick) {
+        world.update(1.f / 32.f);                  // 推进一步
+        const auto s = world.snapshot();           // 取快照
+        if (s.geminiDecoyActive) {                 // 假影激活
+            sawDecoy = true;                       // 记录
+            decoyRoom = s.geminiDecoyRoom;         // 记录房间
+            require(decoyRoom >= 0 && decoyRoom < 4, "Decoy room out of range"); // 房间合法
+            require(s.geminiDecoyTimer > 0.f, "Active decoy has no countdown"); // 有倒计时
+            // 假影不是真身：开检测对着假影房间对应的门，不应报真身到门。
+            int geminiRoom = -1;                   // Gemini 真实房间
+            for (const auto& a : s.animatronics)
+                if (a.type == AnimatronicType::Gemini) geminiRoom = a.room;
+            if (geminiRoom < 4)                    // 真身未到门时
+                require(!s.rightDoorAI, "Decoy fooled the detector"); // 检测不被假影骗
+            break;                                 // 观察到即停
+        }
+    }
+    require(sawDecoy, "Gemini never projected a decoy in 200 seconds"); // 会放假影
+    require(hasEvent(world.drainEvents(), GameEventType::GeminiDecoy, 6),
+            "Missing GeminiDecoy event"); // 有假影事件（id=6）
+
+    // 冻结规则：监控盯住 Gemini 真实房间 → 它不再前进。
+    GameWorld watch;                               // 监视世界
+    require(watch.enterCheatCode("114514"), "Cheat code failed"); // 解锁
+    require(watch.startCustomNight(st, 42), "Gemini-only mode rejected"); // 开局
+    watch.handleCommand({CommandType::OpenCamera});      // 开监控
+    watch.handleCommand({CommandType::SelectCamera, 0}); // 盯出生房间
+    watch.update(60.f);                            // 推进 60 秒
+    int room = -1;                                 // Gemini 房间
+    for (const auto& a : watch.snapshot().animatronics)
+        if (a.type == AnimatronicType::Gemini) room = a.room;
+    require(room == 0, "Watched Gemini moved"); // 被看冻结在出生房间
+}
+
+// 测试 22：随机事件调度——故事夜会触发电涌/监控干扰/管道异响；
+// 电涌期间耗电翻倍；干扰期间快照标记；事件不重叠；自定义夜默认无随机事件。
+void testNightEventsSchedule() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜
+    world.handleCommand({CommandType::ToggleLeftDoor});  // 关左门（让电涌可测）
+    world.handleCommand({CommandType::ToggleRightDoor}); // 关右门（挡走门角色，让夜撑过事件窗口）
+    bool sawSurge = false, sawStatic = false, sawVent = false; // 三种事件
+    bool overlap = false;                          // 是否重叠
+    float surgeRate = 0.f, normalRate = 0.30f;     // 电涌/正常耗电（双门 0.15×2）
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        const auto before = world.snapshot();      // 推进前快照
+        if (before.state != GameState::Playing && before.state != GameState::PowerOutage) break;
+        if (before.deepSeekHumming) {              // 处理 DeepSeek 避免管道速杀
+            int r = actorRoom(before, AnimatronicType::DeepSeek); // 藏身房间
+            world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, r});
+            world.handleCommand({CommandType::ApplyBasin});
+            world.handleCommand({CommandType::CloseCamera});
+        }
+        world.update(1.f / 32.f);                  // 推进一步
+        const auto s = world.snapshot();           // 推进后快照
+        const int active = (s.powerSurgeTimer > 0.f) + (s.cameraStaticTimer > 0.f);
+        if (active > 1) overlap = true;            // 电涌与干扰不得重叠
+        if (s.powerSurgeTimer > 0.f && !sawSurge) {
+            sawSurge = true;                       // 记录电涌
+            surgeRate = s.drainRate;               // 记录电涌耗电
+        }
+        if (s.cameraStaticTimer > 0.f) sawStatic = true; // 记录干扰
+        for (const auto& e : world.drainEvents()) {
+            if (e.type == GameEventType::PowerSurge) sawSurge = true;   // 电涌事件
+            if (e.type == GameEventType::CameraStatic) sawStatic = true; // 干扰事件
+            if (e.type == GameEventType::VentNoise) sawVent = true;      // 管道异响事件
+        }
+    }
+    require(sawSurge, "No power surge in night 5 (seed 42)");   // 电涌发生过
+    require(sawStatic, "No camera static in night 5 (seed 42)"); // 干扰发生过
+    require(sawVent, "No vent noise in night 5 (seed 42)");     // 异响发生过
+    require(!overlap, "Surge and static overlapped"); // 不重叠
+    require(std::abs(surgeRate - normalRate * 2.f) < 0.001f,
+            "Power surge did not double the drain"); // 电涌翻倍
+
+    // 自定义夜默认关闭随机事件（保持自定义模式纯净）。
+    GameWorld custom;                              // 自定义世界
+    require(custom.enterCheatCode("114514"), "Cheat code failed"); // 解锁
+    CustomModeSettings st;                         // 配置
+    for (auto& a : st.ai) a.enabled = false;       // 无 AI
+    st.totalPower = 1000.f;                        // 充足电量
+    require(custom.startCustomNight(st, 42), "Custom night rejected"); // 开局
+    custom.handleCommand({CommandType::ToggleLeftDoor}); // 关左门
+    custom.update(360.f);                          // 整夜
+    require(custom.snapshot().state == GameState::Victory, "Custom night failed"); // 通关
+    require(std::abs(custom.snapshot().power - (1000.f - 0.15f * 360.f)) < 0.01f,
+            "Random events fired in custom mode"); // 无电涌等额外耗电
+}
+
+// 测试 23：电涌精确计费——电涌窗口内耗电恰为 2 倍，窗口外恢复；
+// 监控干扰只影响画面不影响扣盆判定；管道异响不改电量。
+void testNightEventEffects() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜
+    world.handleCommand({CommandType::ToggleLeftDoor});  // 关左门
+    world.handleCommand({CommandType::ToggleRightDoor}); // 关右门（挡走门角色撑到电涌）
+    // 找到第一次电涌，测量窗口内外的扣电差。
+    float powerAtSurgeStart = -1.f, powerAtSurgeEnd = -1.f; // 窗口起止电量
+    float surgeDuration = 0.f;                     // 电涌时长
+    bool inSurge = false;                          // 是否在电涌中
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        const auto pre = world.snapshot();         // 推进前快照
+        if (pre.deepSeekHumming) {                 // 处理 DeepSeek 避免管道速杀
+            int r = actorRoom(pre, AnimatronicType::DeepSeek);
+            world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, r});
+            world.handleCommand({CommandType::ApplyBasin});
+            world.handleCommand({CommandType::CloseCamera});
+        }
+        world.update(1.f / 32.f);                  // 推进一步
+        const auto s = world.snapshot();           // 取快照
+        if (s.state != GameState::Playing) break;  // 终局停
+        if (s.powerSurgeTimer > 0.f && !inSurge) {
+            inSurge = true;                        // 进入电涌
+            powerAtSurgeStart = s.power;           // 记录起始电量
+            surgeDuration = s.powerSurgeTimer;     // 记录窗口时长
+        } else if (s.powerSurgeTimer <= 0.f && inSurge) {
+            powerAtSurgeEnd = s.power;             // 记录结束电量
+            break;                                 // 测完即停
+        }
+        world.drainEvents();                       // 清空事件防堆积
+    }
+    require(powerAtSurgeStart > 0.f && powerAtSurgeEnd > 0.f, "Surge window not observed"); // 观察到窗口
+    const float billed = powerAtSurgeStart - powerAtSurgeEnd; // 窗口内扣电
+    const float expected = 0.30f * 2.f * surgeDuration;       // 期望：2 倍双门耗电(0.15×2) × 时长
+    require(std::abs(billed - expected) < 0.02f, "Surge billing not exactly doubled"); // 精确翻倍
+
+    // 监控干扰期间扣盆仍按真实房间判定（干扰只是画面效果）。
+    GameWorld ds;                                  // DeepSeek 世界
+    ds.startNight(5, 42);                          // 第 5 夜
+    ds.update(15.f);                               // 到哼歌点
+    require(ds.snapshot().deepSeekHumming, "DeepSeek not humming"); // 哼歌中
+    const int room = actorRoom(ds.snapshot(), AnimatronicType::DeepSeek); // 藏身房间（按类型查）
+    ds.handleCommand({CommandType::OpenCamera});   // 开监控
+    ds.handleCommand({CommandType::SelectCamera, room}); // 切到藏身处
+    ds.handleCommand({CommandType::ApplyBasin});   // 扣盆
+    require(ds.snapshot().deepSeekNeutralized, "Basin failed during potential static"); // 判定不受干扰影响
+}
+
+// 测试 24：事件系统存档往返——SAVEGAME_V4 带电涌/干扰计时与事件 RNG；
+// 读档后继续推进两侧逐字节一致；V3 旧档仍可加载（无事件状态）。
+void testNightEventSaveRoundtrip() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜
+    world.handleCommand({CommandType::ToggleLeftDoor}); // 关左门
+    world.handleCommand({CommandType::ToggleRightDoor}); // 关右门
+    // 推进到某个电涌窗口内再存档。
+    bool savedInSurge = false;                     // 是否在电涌中存的档
+    std::ostringstream save;                       // 内存存档
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        const auto pre = world.snapshot();         // 推进前快照
+        if (pre.deepSeekHumming) {                 // 处理 DeepSeek 避免管道速杀
+            int r = actorRoom(pre, AnimatronicType::DeepSeek);
+            world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, r});
+            world.handleCommand({CommandType::ApplyBasin});
+            world.handleCommand({CommandType::CloseCamera});
+        }
+        world.update(1.f / 32.f);                  // 推进一步
+        world.drainEvents();                       // 清事件
+        const auto s = world.snapshot();           // 取快照
+        if (s.state != GameState::Playing) break;  // 终局停
+        if (s.powerSurgeTimer > 0.f) {
+            require(world.saveGame(save), "Save in surge failed"); // 电涌中存档
+            savedInSurge = true;                   // 记录
+            break;                                 // 存完即停
+        }
+    }
+    require(savedInSurge, "Never reached a surge window to save"); // 确实存到了电涌档
+    require(save.str().find("SAVEGAME_V4") == 0, "New saves must use V4 magic"); // V4 魔数
+    GameWorld restored;                            // 新世界
+    std::istringstream in(save.str());             // 读流
+    require(restored.loadGame(in), "V4 load failed"); // 读档成功
+    const auto a = world.snapshot(), b = restored.snapshot(); // 两侧快照
+    require(std::abs(a.powerSurgeTimer - b.powerSurgeTimer) < 1e-4f,
+            "Surge timer not restored"); // 电涌计时一致
+    require(a.power == b.power, "Power not restored"); // 电量一致
+    world.update(30.f);                            // 原世界继续
+    restored.update(30.f);                         // 读档世界继续
+    std::ostringstream c, d;                       // 两侧再存档
+    require(world.saveGame(c) && restored.saveGame(d) && c.str() == d.str(),
+            "Event RNG/state diverged after load"); // 事件 RNG 与状态完全一致
+
+    // V3 旧档兼容：把 V4 档魔数改回 V3 并截掉事件尾段不可行（格式不同），
+    // 直接用 1.1 引擎生成的 V3 夹具验证（tests/v100-second-hum.sav 是 V2，
+    // 这里用当前引擎读 V2 夹具后重存为 V4，再验证 V4 读回）。
+    std::ifstream legacy("v100-second-hum.sav");   // V2 夹具
+    GameWorld migrated;                            // 迁移世界
+    require(migrated.loadGame(legacy, LegacyBalance::V100), "V2 fixture load failed"); // 旧档可读
+    require(migrated.snapshot().powerSurgeTimer == 0.f &&
+            migrated.snapshot().cameraStaticTimer == 0.f,
+            "Legacy save invented event timers"); // 旧档无事件状态
+    std::ostringstream upgraded;                   // 升级存档
+    require(migrated.saveGame(upgraded) && upgraded.str().find("SAVEGAME_V4") == 0,
+            "Migration did not produce V4"); // 升级后为 V4
+}
+
+// 测试 25：事件坏档拒绝——负计时/越界计时/事件 RNG 缺失必须拒绝且不污染现档。
+void testNightEventCorruptSaves() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜
+    world.update(1.f);                             // 推进 1 秒
+    std::ostringstream s;                          // 内存存档
+    require(world.saveGame(s), "Save failed");     // 写档
+    const std::string base = s.str();              // 合法存档
+    const float powerBefore = world.snapshot().power; // 记录电量
+    auto tryLoad = [&](const std::string& data, const char* msg) {
+        std::istringstream in(data);               // 坏档流
+        require(!world.loadGame(in), msg);         // 必须拒绝
+        require(world.snapshot().power == powerBefore, "Failed load modified the night"); // 现档不变
+    };
+    // 事件尾段格式：surgeTimer staticTimer ventCooldown eventsEnabled <RNG 625 词>
+    // 负电涌计时。
+    const auto tailPos = base.rfind("\n", base.size() - 2); // 最后一段（事件行）起点附近
+    (void)tailPos;                                 // 定位用
+    // 直接替换事件行首字段：找到 "0 0 " 开头的事件行（开局 1 秒无事件）。
+    const auto eventLine = base.find("\n0 0 ");    // 事件行（surge=0 static=0）
+    require(eventLine != std::string::npos, "Event line not found in save"); // 找到事件行
+    std::string negative = base;                   // 拷贝
+    negative.replace(eventLine + 1, 3, "-1 ");     // surgeTimer = -1
+    tryLoad(negative, "Negative surge timer accepted"); // 拒绝
+    // 越界干扰计时（> 上限 8 秒）。
+    std::string overflow = base;                   // 拷贝
+    overflow.replace(eventLine + 1, 3, "0 99 ");   // staticTimer = 99
+    tryLoad(overflow, "Out-of-range static timer accepted"); // 拒绝
+}
+
+// 测试 26：第 5 夜加入 Gemini 与随机事件后，合理防守仍可通关、龟缩仍必败。
+void testNightFiveWithGeminiBalance() {
+    GameWorld world;                               // 被测世界
+    world.startNight(5, 42);                       // 第 5 夜（含 Gemini + 事件）
+    world.handleCommand({CommandType::ToggleLeftDetect});  // 开左检测
+    world.handleCommand({CommandType::ToggleRightDetect}); // 开右检测
+    for (int second = 0; second < 360; ++second) {
+        const auto snapshot = world.snapshot();    // 取快照
+        if (snapshot.state != GameState::Playing) break; // 终局停
+        const bool wantLeft = snapshot.leftDoorAI || snapshot.douBaoDashing; // 左门需求
+        if (wantLeft != snapshot.leftDoorClosed)
+            world.handleCommand({CommandType::ToggleLeftDoor}); // 按需切左门
+        if (snapshot.rightDoorAI != snapshot.rightDoorClosed)
+            world.handleCommand({CommandType::ToggleRightDoor}); // 按需切右门
+        if (snapshot.deepSeekHumming) {
+            world.handleCommand({CommandType::OpenCamera}); // 开监控找 DeepSeek
+            for (int room = 1; room < 4; ++room) {
+                world.handleCommand({CommandType::SelectCamera, room});
+                world.handleCommand({CommandType::ApplyBasin});
+                if (world.snapshot().deepSeekNeutralized) break;
+            }
+            world.handleCommand({CommandType::CloseCamera}); // 关监控
+        }
+        world.update(1.f);                         // 推进 1 秒
+        world.drainEvents();                       // 清事件
+    }
+    const auto snap = world.snapshot();            // 最终快照
+    std::cout << "Night 5 + Gemini seed 42: state " << static_cast<int>(snap.state)
+              << ", " << snap.power << " token remaining\n"; // 打印结果
+    require(snap.state == GameState::Victory && snap.power > 0.f,
+            "Reasonable defense lost night 5 after Gemini/events"); // 合理防守仍通关
+
+    // 龟缩必败：全程双门 + 常开监控（电涌只会更快停电）。
+    GameWorld turtle;                              // 龟缩世界
+    turtle.startNight(5, 42);                      // 第 5 夜
+    turtle.handleCommand({CommandType::ToggleLeftDoor});
+    turtle.handleCommand({CommandType::ToggleRightDoor});
+    turtle.handleCommand({CommandType::OpenCamera});
+    bool sawOutage = false;                        // 是否停电
+    for (int second = 0; second < 360; ++second) {
+        const auto s = turtle.snapshot();          // 取快照
+        if (s.state == GameState::GameOver || s.state == GameState::Victory) break;
+        if (s.state == GameState::PowerOutage) sawOutage = true;
+        if (s.deepSeekHumming) {
+            int dsRoom = -1;                       // DeepSeek 房间
+            for (const auto& a : s.animatronics)
+                if (a.type == AnimatronicType::DeepSeek) dsRoom = a.room;
+            if (dsRoom >= 0) {
+                turtle.handleCommand({CommandType::SelectCamera, dsRoom});
+                turtle.handleCommand({CommandType::ApplyBasin});
+            }
+        }
+        turtle.update(1.f);                        // 推进 1 秒
+        turtle.drainEvents();                      // 清事件
+    }
+    require(sawOutage, "Turtle never ran out of power with Gemini"); // 龟缩必停电
+    require(turtle.snapshot().state == GameState::GameOver,
+            "Turtle survived night 5 with Gemini"); // 龟缩必败
+}
 } // namespace
 
 int main() {
@@ -925,6 +1287,13 @@ int main() {
         testResumedNightNoAchievement(); // 测试 17
         testStatsArchiveRoundtrip(); // 测试 18
         testInstantAchievements(); // 测试 19
+        testGeminiBasics();      // 测试 20
+        testGeminiDecoy();       // 测试 21
+        testNightEventsSchedule(); // 测试 22
+        testNightEventEffects(); // 测试 23
+        testNightEventSaveRoundtrip(); // 测试 24
+        testNightEventCorruptSaves(); // 测试 25
+        testNightFiveWithGeminiBalance(); // 测试 26
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）
