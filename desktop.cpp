@@ -1,4 +1,5 @@
 #include "GameWorld.h"
+#include "Achievements.h"
 #include "scene_data.h"
 #include <SFML/Graphics.hpp>
 #include <algorithm>
@@ -115,6 +116,9 @@ class Desktop {
     void go(Page next){buttons.clear();page=next; field=bind=-1;note.clear();input.clear();cheat.clear();clock.restart();}
     fs::path slot() const{return dir/(custom?"custom.sav":"story.sav");}
     void progress(){if(!store(dir/"progress.txt",[&](auto& out){return world.saveProgress(out);}))note="解锁进度写入失败";}
+    void stats(){if(!store(dir/"stats.txt",[&](auto& out){return world.saveStats(out);}))note="生涯统计写入失败";}
+    // 成就解锁提示（最近一条，结算页与游玩页展示）。
+    std::string achievementNote;
     bool save(){bool ok=store(slot(),[&](auto& out){return world.saveGame(out);});note=ok?"本模式进度已保存":"存档写入失败";return ok;}
     void load(LegacyBalance legacy = LegacyBalance::V100){
         std::ifstream in(slot());GameWorld loaded;
@@ -136,6 +140,7 @@ class Desktop {
         auto s=loaded.snapshot();
         if(s.customMode!=custom || (s.state!=GameState::Playing && s.state!=GameState::PowerOutage && s.state!=GameState::Jumpscare)){note="存档不属于当前模式或已结束";return;}
         std::stringstream unlock;world.saveProgress(unlock);loaded.loadProgress(unlock);
+        std::stringstream statsArchive;world.saveStats(statsArchive);loaded.loadStats(statsArchive);
         world=std::move(loaded);world.resume();signal.clear();go(Page::Play);
     }
     void newGame(){
@@ -304,6 +309,17 @@ class Desktop {
                     if(custom){go(Page::Setup);return;}
                     world.startNight(s.night);signal.clear();go(Page::Play);});
             button(55,320,200,"返回主页",[this]{go(Page::Home);});
+            // 1.2 结算统计摘要：拦截/扣盆/分系统耗电 + 生涯战绩 + 成就进度。
+            const auto& ns=s.nightStats;
+            text(330,180,"本夜统计",20,mint);
+            text(330,212,"成功拦截  "+std::to_string(ns.repelCount)+" 次      扣盆  "+std::to_string(ns.basinCount)+" 次",17);
+            text(330,240,"门耗电  "+decimal(ns.powerByDoor)+"      检测  "+decimal(ns.powerByDetect)+"      监控  "+decimal(ns.powerByCamera),17);
+            text(330,268,"监控时长  "+decimal(ns.cameraOpenSeconds)+" 秒      检测报警  "+decimal(ns.detectAlertSeconds)+" 秒",17);
+            text(330,300,"生涯  "+std::to_string(s.lifetime.nightsWon)+" / "+std::to_string(s.lifetime.nightsPlayed)+" 夜通关      最佳剩余  "+decimal(s.lifetime.bestPowerPct)+"%",17);
+            int unlockedCount=0;for(int i=0;i<kAchievementCount;++i)if(s.unlockedMask&(1u<<i))++unlockedCount;
+            text(330,328,"成就  "+std::to_string(unlockedCount)+" / "+std::to_string(kAchievementCount),17,mint);
+            if(!achievementNote.empty())text(330,356,achievementNote,17,sf::Color(255,214,120));
+            if(!ns.statsValid)text(330,384,"读档恢复的夜不计入生涯统计与成就",15,sf::Color(180,190,200));
         }
         text(55,595,note,17,mint);win.display();
     }
@@ -350,6 +366,7 @@ public:
         auto base=std::getenv("LOCALAPPDATA");dir=(base?fs::path(base):fs::current_path())/"RiceWatch";
         std::error_code ec;fs::create_directories(dir,ec);
         std::ifstream progressFile(dir/"progress.txt");world.loadProgress(progressFile);
+        std::ifstream statsFile(dir/"stats.txt");world.loadStats(statsFile);
         std::ifstream config(dir/"keys.txt");auto saved=defaults;bool valid=true;
         for(auto it=saved.begin();it!=saved.end();++it){int v;if(!(config>>v)||v<0||v>=int(sf::Keyboard::ScancodeCount)){valid=false;break;}*it=Scan(v);if(std::find(saved.begin(),it,*it)!=it){valid=false;break;}}
         if(valid)keys=saved;
@@ -372,12 +389,20 @@ public:
                     if(e.type==GameEventType::DeepSeekNeutralized)signal="铁盆已生效";
                     if(e.type==GameEventType::Noise)signal="左侧传来脚步声";
                     if(e.type==GameEventType::JumpscareTriggered)signal="入侵者  "+std::string(animatronicName(static_cast<AnimatronicType>(e.animatronicId)));
+                    if(e.type==GameEventType::AnimatronicRepelled)signal="成功拦截  "+std::string(animatronicName(static_cast<AnimatronicType>(e.animatronicId)));
+                    if(e.type==GameEventType::AchievementUnlocked){
+                        achievementNote="成就解锁  ·  "+std::string(achievementName(static_cast<AchievementId>(e.room)));
+                        signal=achievementNote;stats();
+#ifdef _WIN32
+                        MessageBeep(MB_ICONASTERISK);
+#endif
+                    }
 #ifdef _WIN32
                     if(e.type==GameEventType::DeepSeekHumming || e.type==GameEventType::Noise || e.type==GameEventType::DoorSound)MessageBeep(MB_OK);
 #endif
                 }
                 auto s=world.snapshot();
-                if(s.state==GameState::Victory || s.state==GameState::GameOver){go(Page::End);if(world.customModeUnlocked())progress();
+                if(s.state==GameState::Victory || s.state==GameState::GameOver){go(Page::End);if(world.customModeUnlocked())progress();stats();
                     if(!custom && s.state==GameState::Victory){
                         const bool saved=store(slot(),[&](auto& out){
                             out<<"STORY_CHAPTER_V1 "<<s.night<<'\n';return bool(out);

@@ -45,8 +45,8 @@ public:
 
     void bindRandom(GameRandom& rng) { rng_ = &rng; }
     // 绑定共享随机数生成器（调度器统一注入，保证可固定种子复现）
-    void beginStep() { moved_ = false; }
-    // 每步开始清掉「本步是否移动过」标记
+    void beginStep() { moved_ = false; repelled_ = false; }
+    // 每步开始清掉「本步是否移动过 / 是否被拦截」标记
 
     const AnimatronicState& state() const { return state_; }
     // 返回只读状态（位置/路线/是否到门）
@@ -54,10 +54,14 @@ public:
     // 是否已入侵成功（到达玩家）
     bool movedThisStep() const { return moved_; }
     // 本步是否发生移动（用于发「移动」事件）
+    bool repelledThisStep() const { return repelled_; }
+    // 本步是否被成功拦截（用于发「拦截」事件与统计计数）
 
 protected:
     void markMoved() { moved_ = true; }
     // 标记本步发生了移动
+    void markRepelled() { repelled_ = true; }
+    // 标记本步被门成功挡回（真身被拦截；分身自行离开不算）
     bool doorClosed(bool leftClosed, bool rightClosed) const {
         return state_.route == Route::LeftDoor ? leftClosed : rightClosed;
     }
@@ -88,4 +92,5 @@ protected:
     GameRandom* rng_ = nullptr; // 共享随机数生成器（由 bindRandom 注入）
     bool reachedPlayer_ = false;  // 是否已入侵成功
     bool moved_ = false;          // 本步是否移动过（beginStep 清零，markMoved 置位）
+    bool repelled_ = false;       // 本步是否被拦截（beginStep 清零，markRepelled 置位）
 };

@@ -1,4 +1,5 @@
 #include "GameWorld.h"
+#include "Achievements.h"
 #include <emscripten/bind.h>
 #include <sstream>
 
@@ -44,11 +45,29 @@ val snapshot(){
         actors.call<void>("push",item);
     }
     out.set("animatronics",actors);
+    // 1.2 成就与统计：nightStats 子对象 + 生涯档案 + 解锁位图。
+    auto ns=val::object();
+    auto doors=val::array();doors.call<void>("push",s.nightStats.doorClosedSeconds[0]);doors.call<void>("push",s.nightStats.doorClosedSeconds[1]);
+    auto detects=val::array();detects.call<void>("push",s.nightStats.detectOnSeconds[0]);detects.call<void>("push",s.nightStats.detectOnSeconds[1]);
+    ns.set("doorClosedSeconds",doors);ns.set("detectOnSeconds",detects);
+    ns.set("cameraOpenSeconds",s.nightStats.cameraOpenSeconds);
+    ns.set("powerByDoor",s.nightStats.powerByDoor);ns.set("powerByDetect",s.nightStats.powerByDetect);
+    ns.set("powerByCamera",s.nightStats.powerByCamera);ns.set("detectAlertSeconds",s.nightStats.detectAlertSeconds);
+    ns.set("repelCount",s.nightStats.repelCount);ns.set("basinCount",s.nightStats.basinCount);
+    ns.set("statsValid",s.nightStats.statsValid);
+    out.set("nightStats",ns);
+    auto life=val::object();
+    life.set("nightsPlayed",s.lifetime.nightsPlayed);life.set("nightsWon",s.lifetime.nightsWon);
+    life.set("storyClearedMask",s.lifetime.storyClearedMask);life.set("totalRepels",s.lifetime.totalRepels);
+    life.set("totalBasins",s.lifetime.totalBasins);life.set("bestPowerPct",s.lifetime.bestPowerPct);
+    out.set("lifetime",life);
+    out.set("unlockedMask",s.unlockedMask);
     return out;
 }
 val events(){
     const char* names[]={"HourChanged","PowerOut","JumpscareTriggered","Victory","AnimatronicMoved",
-                         "DoorSound","CameraNoise","Noise","DeepSeekHumming","DeepSeekCrawling","DeepSeekNeutralized"};
+                         "DoorSound","CameraNoise","Noise","DeepSeekHumming","DeepSeekCrawling","DeepSeekNeutralized",
+                         "AnimatronicRepelled","AchievementUnlocked"};
     auto result=val::array();
     for(const auto& e:world.drainEvents()){
         auto item=val::object();item.set("type",std::string(names[static_cast<int>(e.type)]));
@@ -62,6 +81,19 @@ void command(int type,int room){
 }
 std::string save(){std::ostringstream out;world.saveGame(out);return out.str();}
 bool load(std::string text){std::istringstream in(text);return world.loadGame(in);}
+std::string saveStats(){std::ostringstream out;world.saveStats(out);return out.str();}
+bool loadStats(std::string text){std::istringstream in(text);return world.loadStats(in);}
+val achievements(){
+    auto result=val::array();
+    for(int i=0;i<kAchievementCount;++i){
+        auto item=val::object();
+        item.set("id",i);item.set("name",std::string(kAchievements[i].name));
+        item.set("description",std::string(kAchievements[i].description));
+        item.set("unlocked",(world.snapshot().unlockedMask&(1u<<i))!=0);
+        result.call<void>("push",item);
+    }
+    return result;
+}
 }
 EMSCRIPTEN_BINDINGS(rice){
     using emscripten::function;
@@ -71,4 +103,5 @@ EMSCRIPTEN_BINDINGS(rice){
     function("tick",+[](float dt){world.update(dt);});
     function("pause",+[](bool p){if(p)world.pause();else world.resume();});
     function("restoreProgress",+[](std::string data){std::istringstream in(data);return world.loadProgress(in);});
+    function("saveStats",&saveStats);function("loadStats",&loadStats);function("achievements",&achievements);
 }

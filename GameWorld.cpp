@@ -32,6 +32,7 @@ void GameWorld::beginNight() {
     state_ = GameState::Playing;                // 立即进入游玩状态
     cameras_.reset();                           // 摄像头复位
     events_.clear();                            // 事件队列清空
+    nightStats_ = NightStats{};                 // 本夜统计清零（完整开局 → statsValid=true）
 }
 
 // 故事模式开局：重置所有子系统到第 night 夜的初始状态。
@@ -139,12 +140,59 @@ void GameWorld::handleCommand(const Command& cmd) {
         break;
     case CommandType::ApplyBasin:
         // 扣铁盆：摄像头必须开启且正对 DeepSeek 藏身房间才成功。
-        if (ai_.applyBasin(cameras_.isOpen() ? cameras_.current() : -1))
+        if (ai_.applyBasin(cameras_.isOpen() ? cameras_.current() : -1)) {
             emit(GameEventType::DeepSeekNeutralized, static_cast<int>(AnimatronicType::DeepSeek));
-        // 成功则发「已扣盆」事件
+            // 成功则发「已扣盆」事件
+            ++nightStats_.basinCount;            // 扣盆计数
+            announceInstantAchievements();       // 即时成就判定（铁盆大师）
+        }
         break;
     }
 }
+
+// 统计埋点：按逻辑步累加设备使用时长与分系统耗电归属。
+// 只在 Playing 态调用（停电后设备全关、不再耗电，无需累计）。
+void GameWorld::accumulateStats(float dt) {
+    if (leftDoorClosed_)  nightStats_.doorClosedSeconds[0] += dt; // 左门关闭时长
+    if (rightDoorClosed_) nightStats_.doorClosedSeconds[1] += dt; // 右门关闭时长
+    if (leftDetectOn_)    nightStats_.detectOnSeconds[0] += dt;   // 左检测开启时长
+    if (rightDetectOn_)   nightStats_.detectOnSeconds[1] += dt;   // 右检测开启时长
+    if (cameras_.isOpen()) nightStats_.cameraOpenSeconds += dt;   // 监控开启时长
+    if ((leftDetectOn_ && ai_.isAtDoor(Route::LeftDoor)) ||
+        (rightDetectOn_ && ai_.isAtDoor(Route::RightDoor)))
+        nightStats_.detectAlertSeconds += dt;                     // 检测报警时长
+    double door = 0.0, detect = 0.0, camera = 0.0;                // 分系统速率
+    power_.drainBreakdown(leftDoorClosed_, rightDoorClosed_,
+                          leftDetectOn_, rightDetectOn_, cameras_.isOpen(),
+                          door, detect, camera);                  // 取分系统耗电
+    nightStats_.powerByDoor += static_cast<float>(door * dt);     // 门耗电归属
+    nightStats_.powerByDetect += static_cast<float>(detect * dt); // 检测耗电归属
+    nightStats_.powerByCamera += static_cast<float>(camera * dt); // 监控耗电归属
+}
+
+// 夜末结算：完整开局且有效的夜才合并生涯档案并判定夜末成就。
+// 读档恢复的夜（statsValid=false）跳过 → 防 S/L 刷成就。
+void GameWorld::settleNightStats() {
+    if (!nightStats_.statsValid) return;           // 读档夜不计
+    const auto snapshotNow = snapshot();           // 取当前快照（Victory 已置位）
+    const auto unlocked = stats_.settleNight(nightStats_, snapshotNow); // 合并+判定
+    for (auto id : unlocked)
+        emit(GameEventType::AchievementUnlocked, -1, static_cast<int>(id)); // 逐个发事件
+}
+
+// 即时成就判定：扣盆/拦截计数变化时调用；新解锁发事件。
+// 读档夜同样跳过（与夜末规则一致）。
+void GameWorld::announceInstantAchievements() {
+    if (!nightStats_.statsValid) return;           // 读档夜不计
+    const auto snapshotNow = snapshot();           // 取当前快照
+    const auto unlocked = stats_.checkInstant(nightStats_, snapshotNow); // 即时判定
+    for (auto id : unlocked)
+        emit(GameEventType::AchievementUnlocked, -1, static_cast<int>(id)); // 逐个发事件
+}
+
+// 生涯档案存读：转发给 StatsSystem（独立于 SAVEGAME_V3 与解锁进度）。
+bool GameWorld::saveStats(std::ostream& output) const { return stats_.save(output); }
+bool GameWorld::loadStats(std::istream& input) { return stats_.load(input); }
 
 // 停电后关闭所有防御设备（门、检测、摄像头）。
 void GameWorld::disableDefenses() {
@@ -179,6 +227,8 @@ void GameWorld::advanceStep() {
         nightElapsed_ += dt;                 // 时钟持续推进（含停电期间）
 
         if (state_ == GameState::Playing) {
+            // 统计埋点：设备使用时长与分系统耗电归属（与电量结算同一步，帧率无关）。
+            accumulateStats(dt);
             power_.update(dt, leftDoorClosed_, rightDoorClosed_,
                           leftDetectOn_, rightDetectOn_, cameras_.isOpen());
             // 只在有电时结算耗电
@@ -198,6 +248,7 @@ void GameWorld::advanceStep() {
             // 撑到 6 点：胜利；普通第 5 夜通关还会解锁自定义模式。
             state_ = GameState::Victory;     // 切到胜利
             if (!customMode_ && night_ == 5) customUnlocked_ = true; // 第 5 夜解锁自定义
+            settleNightStats();              // 夜末统计合并 + 成就判定（读档夜跳过）
             emit(GameEventType::Victory);    // 发胜利事件
             return;                          // 本步结束
         }
@@ -216,6 +267,13 @@ void GameWorld::advanceStep() {
             emit(GameEventType::AnimatronicMoved, id, actor.room); // 发移动事件
             if (actor.type == AnimatronicType::DouBao) emit(GameEventType::Noise, id); // DouBao 附声响
         }
+
+        // 成功拦截事件与计数（真身被门挡回 / DouBao 冲刺被挡）。
+        for (int id : ai_.repelledIds()) {
+            ++nightStats_.repelCount;            // 拦截计数
+            emit(GameEventType::AnimatronicRepelled, id); // 发拦截事件
+        }
+        if (!ai_.repelledIds().empty()) announceInstantAchievements(); // 即时成就（铜墙铁壁）
 
         // DeepSeek 阶段变化事件：仅在「刚进入某阶段」的那一步发一次。
         int dsId = static_cast<int>(AnimatronicType::DeepSeek); // DeepSeek 的 id
@@ -272,6 +330,9 @@ GameSnapshot GameWorld::snapshot() const {
     s.paused = paused_;                       // 是否暂停
     s.intruderId = ai_.intruderId();          // 最近入侵者 id
     s.animatronics = ai_.states();            // 玩偶状态列表
+    s.nightStats = nightStats_;               // 本夜统计（1.2）
+    s.lifetime = stats_.lifetime();           // 生涯档案（1.2）
+    s.unlockedMask = stats_.unlockedMask();   // 成就解锁位图（1.2）
     return s;                                 // 返回快照
 }
 
@@ -326,6 +387,10 @@ bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     GameWorld loaded;
     if (!loaded.readGame(in, legacy)) return false;
     loaded.customUnlocked_ = loaded.customUnlocked_ || customUnlocked_;
+    // 生涯档案跨读档保留（与解锁进度同语义）；本夜统计标记无效 → 读档夜不计成就。
+    loaded.stats_ = stats_;
+    loaded.nightStats_ = NightStats{};
+    loaded.nightStats_.statsValid = false;
     *this = std::move(loaded);
     return true;
 }

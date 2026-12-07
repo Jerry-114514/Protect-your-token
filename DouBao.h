@@ -62,6 +62,7 @@ public:
                 unseal_ = 0.f;                           // 解封进度清零
                 dashElapsed_ = 0.f;                      // 冲刺计时清零
                 markMoved();                             // 退回也算一次移动（触发声响）
+                markRepelled();                          // 冲刺被门挡回算成功拦截
             }
         }
     }

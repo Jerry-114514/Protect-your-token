@@ -65,6 +65,7 @@ AnimatronicAI& AnimatronicAI::operator=(AnimatronicAI&& other) noexcept {
     douBao_ = std::exchange(other.douBao_, nullptr);
     states_ = std::move(other.states_);
     movedIds_ = std::move(other.movedIds_);
+    repelledIds_ = std::move(other.repelledIds_);
     reachedPlayer_ = other.reachedPlayer_;
     intruderId_ = other.intruderId_;
     aggression_ = other.aggression_;
@@ -145,6 +146,8 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
                            bool leftDoorClosed, bool rightDoorClosed) {
     movedIds_.clear();
     // 清空上一步移动者
+    repelledIds_.clear();
+    // 清空上一步被拦截者
     reachedPlayer_ = false;
     // 重置入侵标记
     intruderId_ = -1;
@@ -185,6 +188,8 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
         // 驱动该玩偶推进
         if (a.movedThisStep()) movedIds_.push_back(a.state().id);
         // 记录了移动
+        if (a.repelledThisStep()) repelledIds_.push_back(a.state().id);
+        // 记录了成功拦截
         if (a.reachedPlayer()) {
             reachedPlayer_ = true;
             intruderId_ = a.state().id;

@@ -19,6 +19,10 @@ public:
     // 当前设备组合下每秒耗电（未乘步长），update 与快照 drainRate 共用，保证一致。
     double drainPerSecond(bool leftDoorClosed, bool rightDoorClosed,
                           bool leftDetectOn, bool rightDetectOn, bool cameraOpen) const;
+    // 分系统每秒耗电（含总倍率）：三项之和恒等于 drainPerSecond（统计归属用）。
+    void drainBreakdown(bool leftDoorClosed, bool rightDoorClosed,
+                        bool leftDetectOn, bool rightDetectOn, bool cameraOpen,
+                        double& doorOut, double& detectOut, double& cameraOut) const;
     float level() const { return static_cast<float>(power_); } // 剩余电量
     bool isOut() const { return power_ <= 0.f; }              // 是否已停电
     void saveState(std::ostream& os) const; // 把剩余电量/耗电倍率/摄像头耗电写入流

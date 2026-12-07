@@ -17,6 +17,7 @@ add_library(game_backend STATIC
     CameraSystem.cpp
     AnimatronicAI.cpp
     GameWorld.cpp
+    StatsSystem.cpp
 )
 # 把四个逻辑源文件编成静态库 game_backend
 

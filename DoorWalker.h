@@ -35,6 +35,7 @@ public:
                     state_.atDoor = false;       // 离开门口
                     moveTimer_ = kMoveIntervalMin / settings_.moveSpeed + settings_.restSeconds; // 重新计时+休息
                     markMoved();                 // 退回也算一次移动，触发移动事件
+                    if (realAI()) markRepelled(); // 真身被门挡回才算成功拦截（分身自行离开不计）
                 }
             }
             return; // 门口阶段结束本步

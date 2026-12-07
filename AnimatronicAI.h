@@ -61,6 +61,8 @@ public:
     // 所有玩偶状态（快照用）
     const std::vector<int>& movedIds() const { return movedIds_; }
     // 本步移动者 id 列表
+    const std::vector<int>& repelledIds() const { return repelledIds_; }
+    // 本步被成功拦截者 id 列表（统计与事件用）
 
     bool isAtDoor(Route route) const;
     // 检测系统用：某扇门口是否有玩偶
@@ -102,6 +104,8 @@ private:
     // 聚合后的状态列表
     std::vector<int> movedIds_;
     // 本步移动的玩偶 id
+    std::vector<int> repelledIds_;
+    // 本步被成功拦截的玩偶 id
     bool reachedPlayer_ = false;
     // 本步是否有人入侵
     int intruderId_ = -1;

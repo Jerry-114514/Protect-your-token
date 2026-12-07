@@ -3,6 +3,10 @@
 
 #include <vector>
 // 引入 std::vector，快照里的 animatronics 用它存玩偶列表
+#include <cstdint>
+// 引入 std::uint32_t，成就解锁位图用
+#include "StatsTypes.h"
+// 引入每夜统计/生涯档案/成就 id（1.2 成就与统计系统）
 
 // 全局共用的类型都放这里：状态机、命令、事件、玩偶枚举和快照结构，
 // 保证输入层 / 逻辑层 / 表现层用的都是同一套定义。
@@ -47,7 +51,10 @@ enum class GameEventType {
     Noise,              // DouBao 移动的声响
     DeepSeekHumming,    // DeepSeek 开始哼歌（不带房间号，得自己找）
     DeepSeekCrawling,   // 哼歌结束未处理，DeepSeek 从管道进攻（不可拦截）
-    DeepSeekNeutralized // 铁盆成功带上
+    DeepSeekNeutralized, // 铁盆成功带上
+    // —— 1.2 新增：只在尾部追加，保持既有枚举下标不变（跨端 parity 按下标比对）——
+    AnimatronicRepelled, // 成功拦截：真身被关着的门挡回（animatronicId 是被挡回者）
+    AchievementUnlocked  // 成就解锁（room 字段复用为成就 id，同 HourChanged 先例）
 };
 
 // 一条事件的数据载体
@@ -149,4 +156,9 @@ struct GameSnapshot {
     int intruderId = -1;                       // 最近一次入侵者 id（无则 -1）
 
     std::vector<AnimatronicState> animatronics; // 本夜上场的所有玩偶状态列表
+
+    // —— 1.2 新增：成就与统计（尾部追加，不动既有字段）——
+    NightStats nightStats;             // 本夜统计累计（读档恢复的夜 statsValid=false）
+    LifetimeStats lifetime;            // 生涯档案（跨夜累计）
+    std::uint32_t unlockedMask = 0;    // 成就解锁位图
 };

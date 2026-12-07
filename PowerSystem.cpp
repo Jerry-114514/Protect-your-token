@@ -35,6 +35,24 @@ double PowerSystem::drainPerSecond(bool leftDoorClosed, bool rightDoorClosed,
     return drain * drainMultiplier_;       // 乘总耗电倍率
 }
 
+// 分系统每秒耗电（含总倍率）：与 drainPerSecond 同一套常量与开关判断，
+// 三项之和恒等于总速率（由 testStatsAccumulate 守护）。
+void PowerSystem::drainBreakdown(bool leftDoorClosed, bool rightDoorClosed,
+                                 bool leftDetectOn, bool rightDetectOn, bool cameraOpen,
+                                 double& doorOut, double& detectOut, double& cameraOut) const {
+    doorOut = 0.0;                         // 门耗电清零
+    detectOut = 0.0;                       // 检测耗电清零
+    cameraOut = 0.0;                       // 监控耗电清零
+    if (leftDoorClosed)  doorOut += doorDrain_;   // 左门关着计入
+    if (rightDoorClosed) doorOut += doorDrain_;   // 右门关着计入
+    if (leftDetectOn)    detectOut += kDetectDrain; // 左检测开着计入
+    if (rightDetectOn)   detectOut += kDetectDrain; // 右检测开着计入
+    if (cameraOpen)      cameraOut += cameraDrain_; // 监控开着计入
+    doorOut *= drainMultiplier_;           // 乘总倍率
+    detectOut *= drainMultiplier_;         // 乘总倍率
+    cameraOut *= drainMultiplier_;         // 乘总倍率
+}
+
 // 每步结算耗电。
 void PowerSystem::update(float dt,
                          bool leftDoorClosed, bool rightDoorClosed,

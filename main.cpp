@@ -45,6 +45,8 @@ const char* eventName(GameEventType t) {
     case GameEventType::DeepSeekHumming:    return "DeepSeekHumming";     // DeepSeek 哼歌
     case GameEventType::DeepSeekCrawling:   return "DeepSeekCrawling";    // DeepSeek 爬行
     case GameEventType::DeepSeekNeutralized:return "DeepSeekNeutralized"; // DeepSeek 扣盆
+    case GameEventType::AnimatronicRepelled:return "AnimatronicRepelled"; // 成功拦截（1.2）
+    case GameEventType::AchievementUnlocked:return "AchievementUnlocked"; // 成就解锁（1.2）
     }
     return "?"; // 兜底
 }

@@ -4056,6 +4056,11 @@ function setSelectedNight(night) {
 }
 
 const PROGRESS_KEY = 'protectYourToken.progress.v1';
+const STATS_KEY = 'protectYourToken.stats.v1';
+// 生涯档案写盘：把后端 TOKEN_STATS_V1 文本存入 localStorage（独立于对局存档）。
+function persistStats() {
+  try { localStorage.setItem(STATS_KEY, backend.saveStats()); } catch { /* 存储不可用时仅本会话有效 */ }
+}
 function slotKey(){return 'protectYourToken.1.05.' + ui.selectedMode;}
 function readSavedNight(){
   let raw;
@@ -4323,6 +4328,12 @@ function showEnd(victory) {
   refs.endNote.textContent = victory
     ? (snap.night < 5 ? '下一夜，会有新的 AI 加入。' : '全员到齐的夜晚，你守住了。')
     : (snap.night < 5 ? '下一夜，它们会来得更早。' : '第五夜还没结束，再试一次。');
+  // 1.2 结算统计摘要：拦截/扣盆/分系统耗电 + 生涯战绩 + 成就进度。
+  persistStats();
+  const ns = snap.nightStats, life = snap.lifetime;
+  const unlockedCount = backend.achievements().filter(a => a.unlocked).length;
+  const statsLine = `拦截 ${ns.repelCount} · 扣盆 ${ns.basinCount} · 门耗电 ${ns.powerByDoor.toFixed(1)} · 监控 ${ns.cameraOpenSeconds.toFixed(0)}s · 生涯 ${life.nightsWon}/${life.nightsPlayed} 夜 · 成就 ${unlockedCount}/10`;
+  refs.endNote.textContent += (ns.statsValid ? '' : '（读档夜不计成就）') + '\n' + statsLine;
   refs.endOverlay.classList.remove('is-hidden');
   sound.play(victory ? 'win' : 'lose');
   refs.retryBtn.querySelector('span').textContent=snap.customMode || (victory && snap.night===5)?'返回菜单':victory?'进入下一夜':'重试本夜';
@@ -4415,6 +4426,21 @@ function consumeEvents() {
         toast('铁盆生效，但它还会再哼');
         sound.play('good');
         break;
+      case 'AnimatronicRepelled': {
+        const actor = ROSTER[event.animatronicId];
+        addLog(`成功拦截 · ${actor ? actor.name : 'AI'} 被挡了回去`, 'good');
+        sound.play('thud');
+        break;
+      }
+      case 'AchievementUnlocked': {
+        const list = backend.achievements();
+        const def = list.find(a => a.id === event.room);
+        addLog(`成就解锁 · ${def ? def.name : '未知成就'}`, 'good');
+        toast(`🏆 成就解锁 · ${def ? def.name : ''}`);
+        sound.play('win');
+        persistStats();
+        break;
+      }
       default:
         break;
     }
@@ -4990,6 +5016,7 @@ function boot() {
   buildCustomSettings();
   bindUI();
   try{if(localStorage.getItem(PROGRESS_KEY)==='1')backend.restoreProgress('TOKEN_PROGRESS_V1 1');}catch{}
+  try{const savedStats=localStorage.getItem(STATS_KEY);if(savedStats)backend.loadStats(savedStats);}catch{}
   cached=null; briefing=true;
   ui.lastState = 'Idle';
   setSelectedNight(1);

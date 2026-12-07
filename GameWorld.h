@@ -9,6 +9,8 @@
 // 引入 AI 调度器
 #include "CameraSystem.h"
 // 引入摄像头子系统
+#include "StatsSystem.h"
+// 引入生涯统计与成就系统（1.2）
 
 #include <cstdint>
 // 引入 std::uint32_t
@@ -38,6 +40,10 @@ public:
     // 序列化解锁状态到流
     bool loadProgress(std::istream& input);
     // 从流恢复解锁状态
+    bool saveStats(std::ostream& output) const;
+    // 序列化生涯统计与成就档案到流（TOKEN_STATS_V1，独立于对局存档）
+    bool loadStats(std::istream& input);
+    // 从流恢复生涯档案（坏档拒绝；解锁位图只增不减）
     bool saveGame(std::ostream& output) const;
     // 存档：把完整游戏进度写入流（含电力/摄像头/AI 状态）
     bool loadGame(std::istream& input, LegacyBalance legacy = LegacyBalance::V100);
@@ -68,6 +74,12 @@ private:
     // 推进一个固定逻辑步
     void disableDefenses();
     // 停电后关闭所有防御设备
+    void accumulateStats(float dt);
+    // 统计埋点：按逻辑步累加设备使用时长与分系统耗电
+    void settleNightStats();
+    // 夜末结算：合并生涯档案并判定夜末成就（读档恢复的夜跳过）
+    void announceInstantAchievements();
+    // 即时成就判定：扣盆/拦截计数变化时调用，新解锁发事件
 
     GameState state_ = GameState::NightIntro; // 当前顶层状态
     int night_ = 1;                           // 当前夜数
@@ -94,6 +106,8 @@ private:
     PowerSystem power_;   // 电力子系统
     AnimatronicAI ai_;    // 玩偶 AI 调度器
     CameraSystem cameras_;// 摄像头子系统
+    StatsSystem stats_;   // 生涯统计与成就系统（1.2）
+    NightStats nightStats_; // 本夜统计累计器（读档恢复的夜 statsValid=false）
 
     std::vector<GameEvent> events_;           // 本帧待取走的事件队列
 

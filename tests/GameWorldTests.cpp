@@ -728,6 +728,178 @@ void testStateActorConsistency() {
     require(restored.snapshot().state == GameState::Jumpscare &&
             restored.snapshot().intruderId == 0, "Valid Jumpscare save lost state"); // 状态与入侵者一致
 }
+// 测试 14：每夜统计——门/检测/监控使用时长与分系统耗电归属。
+// 守护的破坏点：埋点漏计/错计时长；分耗电之和偏离总扣电。
+void testStatsAccumulate() {
+    GameWorld world;                               // 被测世界
+    world.startNight(1, 42);                       // 第 1 夜（只有 GPT）
+    world.handleCommand({CommandType::ToggleRightDoor});  // 关右门
+    world.handleCommand({CommandType::ToggleLeftDetect}); // 开左检测
+    world.update(10.f);                            // 推进 10 秒
+    const auto s = world.snapshot();               // 取快照
+    require(std::abs(s.nightStats.doorClosedSeconds[1] - 10.f) < 0.05f,
+            "Right door closed seconds not accumulated"); // 右门时长≈10
+    require(s.nightStats.doorClosedSeconds[0] == 0.f, "Left door counted while open"); // 左门未关不计
+    require(std::abs(s.nightStats.detectOnSeconds[0] - 10.f) < 0.05f,
+            "Left detect seconds not accumulated"); // 左检测时长≈10
+    require(s.nightStats.cameraOpenSeconds == 0.f, "Camera counted while closed"); // 监控未开不计
+    // 分耗电：门 0.15×10=1.5，检测 0.07×10=0.7，监控 0；总和=100−剩余。
+    require(std::abs(s.nightStats.powerByDoor - 1.5f) < 0.01f, "Door power attribution wrong");
+    require(std::abs(s.nightStats.powerByDetect - 0.7f) < 0.01f, "Detect power attribution wrong");
+    require(s.nightStats.powerByCamera == 0.f, "Camera power attributed while closed");
+    const float sum = s.nightStats.powerByDoor + s.nightStats.powerByDetect + s.nightStats.powerByCamera;
+    require(std::abs(sum - (s.totalPower - s.power)) < 0.01f, "Breakdown sum diverges from billed power");
+    require(s.nightStats.statsValid, "Fresh night stats should be valid"); // 完整开局统计有效
+}
+
+// 测试 15：拦截计数与 AnimatronicRepelled 事件；扣盆计数。
+void testRepelAndBasinCount() {
+    GameWorld world;                               // 被测世界
+    world.startNight(1, 42);                       // 第 1 夜
+    world.handleCommand({CommandType::ToggleRightDetect}); // 开右检测
+    for (int tick = 0; tick < 150 * 32 && !world.snapshot().rightDoorAI; ++tick)
+        world.update(1.f / 32.f);                  // 推进到 GPT 到门
+    require(world.snapshot().rightDoorAI, "Detector never saw GPT"); // 检测到
+    world.handleCommand({CommandType::ToggleRightDoor}); // 关门
+    world.update(5.f + 1.f / 32.f);                // 等停留窗口结束 → 击退
+    require(world.snapshot().nightStats.repelCount == 1, "Repel not counted"); // 拦截计数 1
+    require(hasEvent(world.drainEvents(), GameEventType::AnimatronicRepelled, 0),
+            "Missing AnimatronicRepelled event"); // 有击退事件（GPT id=0）
+
+    // 扣盆计数：第 5 夜哼歌后正确扣盆。
+    GameWorld ds;                                  // DeepSeek 世界
+    ds.startNight(5, 42);                          // 第 5 夜
+    ds.update(15.f);                               // 到哼歌点
+    require(ds.snapshot().deepSeekHumming, "DeepSeek not humming"); // 哼歌中
+    const int room = ds.snapshot().animatronics.back().room; // 藏身房间
+    ds.handleCommand({CommandType::OpenCamera});   // 开监控
+    ds.handleCommand({CommandType::SelectCamera, room}); // 切到藏身处
+    ds.handleCommand({CommandType::ApplyBasin});   // 扣盆
+    require(ds.snapshot().nightStats.basinCount == 1, "Basin not counted"); // 扣盆计数 1
+}
+
+// 测试 16：通关成就——第 1 夜监控冻结流（不关门）应解锁 FirstShift/NoDoorNight/PowerSaver，
+// 各发一次 AchievementUnlocked；同一世界重开再通关不重复发已解锁成就。
+void testAchievementUnlockOnVictory() {
+    GameWorld world;                               // 被测世界
+    world.startNight(1, 42);                       // 第 1 夜
+    world.handleCommand({CommandType::OpenCamera});      // 开监控
+    world.handleCommand({CommandType::SelectCamera, 0}); // 盯住 GPT 出生房间 → 冻结
+    world.update(360.f);                           // 直接到黎明
+    require(world.snapshot().state == GameState::Victory, "Watched night did not win"); // 通关
+    const auto events = world.drainEvents();       // 取事件
+    int unlocked = 0;                              // 成就事件计数
+    bool firstShift = false, noDoor = false, saver = false; // 三个目标成就
+    for (const auto& e : events) {
+        if (e.type != GameEventType::AchievementUnlocked) continue;
+        ++unlocked;                                // 统计
+        if (e.room == static_cast<int>(AchievementId::FirstShift)) firstShift = true;
+        if (e.room == static_cast<int>(AchievementId::NoDoorNight)) noDoor = true;
+        if (e.room == static_cast<int>(AchievementId::PowerSaver)) saver = true;
+    }
+    require(firstShift && noDoor && saver, "Expected achievements not unlocked"); // 三成就齐
+    require(unlocked == 3, "Unexpected achievement event count"); // 恰好 3 个（无重复/多余）
+    const auto mask = world.snapshot().unlockedMask; // 解锁位图
+    require(mask & (1u << static_cast<int>(AchievementId::FirstShift)), "Mask missing FirstShift");
+    // 重开同一夜再通关：已解锁成就不重复发事件。
+    world.startNight(1, 42);                       // 重开
+    world.handleCommand({CommandType::OpenCamera});
+    world.handleCommand({CommandType::SelectCamera, 0});
+    world.update(360.f);                           // 再通关
+    require(world.snapshot().state == GameState::Victory, "Second run did not win");
+    for (const auto& e : world.drainEvents())
+        require(e.type != GameEventType::AchievementUnlocked, "Achievement re-announced"); // 不重复
+    // 生涯统计：两夜全胜。
+    require(world.snapshot().lifetime.nightsWon == 2, "Lifetime wins not merged"); // 胜场累计
+}
+
+// 测试 17：读档恢复的夜不计成就、不合并生涯统计（防 S/L）。
+void testResumedNightNoAchievement() {
+    GameWorld origin;                              // 原世界
+    origin.startNight(1, 42);                      // 第 1 夜
+    origin.handleCommand({CommandType::OpenCamera});
+    origin.handleCommand({CommandType::SelectCamera, 0}); // 冻结 GPT
+    origin.update(120.f);                          // 推进 2 分钟
+    std::ostringstream save;                       // 内存存档
+    require(origin.saveGame(save), "Save failed"); // 写档
+    GameWorld resumed;                             // 新世界读档
+    std::istringstream in(save.str());             // 读流
+    require(resumed.loadGame(in), "Load failed");  // 读档
+    require(!resumed.snapshot().nightStats.statsValid, "Resumed night should be stats-invalid"); // 标记无效
+    resumed.update(240.f);                         // 打完剩余 4 分钟 → 通关
+    require(resumed.snapshot().state == GameState::Victory, "Resumed night did not win");
+    for (const auto& e : resumed.drainEvents())
+        require(e.type != GameEventType::AchievementUnlocked, "Resumed night unlocked achievements"); // 无成就
+    require(resumed.snapshot().lifetime.nightsWon == 0, "Resumed win merged into lifetime"); // 生涯不增
+}
+
+// 测试 18：生涯档案 TOKEN_STATS_V1 存读往返；坏档拒绝且现档不变；解锁位图只增不减。
+void testStatsArchiveRoundtrip() {
+    GameWorld world;                               // 被测世界
+    world.startNight(1, 42);                       // 通关一夜产生档案
+    world.handleCommand({CommandType::OpenCamera});
+    world.handleCommand({CommandType::SelectCamera, 0});
+    world.update(360.f);                           // 胜利
+    std::ostringstream out;                        // 档案输出
+    require(world.saveStats(out), "saveStats failed"); // 写档
+    require(out.str().find("TOKEN_STATS_V1") == 0, "Wrong stats magic"); // 魔数
+    GameWorld restored;                            // 新世界
+    std::istringstream in(out.str());              // 读流
+    require(restored.loadStats(in), "loadStats failed"); // 读档
+    require(restored.snapshot().unlockedMask == world.snapshot().unlockedMask &&
+            restored.snapshot().lifetime.nightsWon == 1, "Stats archive roundtrip lost data"); // 一致
+    // 坏档：错误魔数 / 负计数 / 越界位图。
+    const std::string good = out.str();            // 合法档案
+    auto tryBad = [&](const std::string& data, const char* msg) {
+        std::istringstream bad(data);              // 坏档流
+        require(!restored.loadStats(bad), msg);    // 必须拒绝
+        require(restored.snapshot().lifetime.nightsWon == 1, "Failed stats load modified archive"); // 现档不变
+    };
+    tryBad("NOT_STATS 1 1 1 0 0 82\n0\n", "Bad stats magic accepted"); // 坏魔数
+    tryBad("TOKEN_STATS_V1\n1 -1 1 0 0 82\n0\n", "Negative stats count accepted"); // 负计数
+    tryBad("TOKEN_STATS_V1\n1 1 1 0 0 82\n4294967295\n", "Out-of-range unlock mask accepted"); // 越界位图
+    // 合并只增不减：旧档案（无解锁）读入已有解锁的世界，位图保留。
+    std::istringstream empty("TOKEN_STATS_V1\n0 0 0 0 0 0\n0\n"); // 空档案
+    require(world.loadStats(empty), "Empty stats archive rejected"); // 合法应接受
+    require(world.snapshot().unlockedMask != 0, "Unlock mask lost on merge"); // 只增不减
+}
+
+// 测试 19：即时成就——单夜 3 次扣盆解锁 IronChef（失败夜也解锁）。
+void testInstantAchievements() {
+    require(static_cast<int>(AchievementId::Count) <= 32, "Too many achievements for uint32 mask"); // 位图容量
+    GameWorld world;                               // 被测世界
+    require(world.enterCheatCode("114514"), "Cheat code failed"); // 解锁自定义
+    CustomModeSettings st;                         // 只上 DeepSeek，电量充足
+    for (auto& a : st.ai) a.enabled = false;       // 全关
+    st.ai[4].enabled = true;                       // DeepSeek
+    st.ai[4].restSeconds = 0.f;                    // 无休息 → 哼唱频繁
+    st.totalPower = 1000.f;                        // 充足电量
+    require(world.startCustomNight(st, 42), "DeepSeek-only rejected"); // 开局
+    int basins = 0;                                // 扣盆计数
+    bool ironChef = false;                         // 是否解锁铁盆大师
+    for (int tick = 0; tick < 360 * 32; ++tick) {
+        const auto s = world.snapshot();           // 取快照
+        if (s.state != GameState::Playing) break;  // 终局停
+        if (s.deepSeekHumming) {                   // 哼歌 → 找房间扣盆
+            int room = -1;                         // 藏身处
+            for (const auto& a : s.animatronics)
+                if (a.type == AnimatronicType::DeepSeek) room = a.room;
+            world.handleCommand({CommandType::OpenCamera});
+            world.handleCommand({CommandType::SelectCamera, room});
+            world.handleCommand({CommandType::ApplyBasin});
+            world.handleCommand({CommandType::CloseCamera});
+        }
+        world.update(1.f / 32.f);                  // 推进一步
+        for (const auto& e : world.drainEvents()) {
+            if (e.type == GameEventType::DeepSeekNeutralized) ++basins; // 扣盆成功
+            if (e.type == GameEventType::AchievementUnlocked &&
+                e.room == static_cast<int>(AchievementId::IronChef)) ironChef = true; // 即时成就
+        }
+        if (ironChef) break;                       // 解锁即停
+    }
+    require(basins >= 3, "Could not basin three times in one night"); // 至少 3 次
+    require(ironChef, "IronChef not unlocked instantly at third basin"); // 第 3 次即解锁
+}
 } // namespace
 
 int main() {
@@ -747,6 +919,12 @@ int main() {
         testCorruptSavesRejected(); // 测试 11
         testSnapshotFields();    // 测试 12
         testStateActorConsistency(); // 测试 13
+        testStatsAccumulate();   // 测试 14
+        testRepelAndBasinCount(); // 测试 15
+        testAchievementUnlockOnVictory(); // 测试 16
+        testResumedNightNoAchievement(); // 测试 17
+        testStatsArchiveRoundtrip(); // 测试 18
+        testInstantAchievements(); // 测试 19
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n'; // 打印失败原因
         return 1;                          // 返回非 0（CTest 判失败）
