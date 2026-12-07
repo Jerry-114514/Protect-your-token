@@ -1,6 +1,6 @@
-# 保卫大白饭 1.1
+# 保卫大白饭 1.2
 
-桌面版与网页版共用 `art/portraits` 下的五张角色原图，发布时请保留此目录。自定义名单、监控和入侵画面按角色显示对应形象；Claude 分身在对局中使用 Claude 的名字和原图；配置时仍可用 SubClaude 单独选择分身。
+桌面版与网页版共用 `art/portraits` 下的六张角色原图（含 Gemini），发布时请保留此目录。自定义名单、监控和入侵画面按角色显示对应形象；Claude 分身在对局中使用 Claude 的名字和原图；配置时仍可用 SubClaude 单独选择分身。
 
 Windows 桌面版请双击本目录的 **RiceWatch.exe**，三个配套 DLL 请与程序放在一起。办公室和监控场景已嵌入程序，角色立绘由 art/portraits 加载。网页端请完整解压后打开 **保卫大白饭-UI.html**，同目录的 web/rice-backend.js 内含 WebAssembly。可离线游玩。
 
@@ -8,9 +8,20 @@ Windows 桌面版请双击本目录的 **RiceWatch.exe**，三个配套 DLL 请�
 
 首页选择剧情或自定义模式，再选择新游戏或继续。第五夜通关或在自定义模式的进度选择页输入 **114514** 解锁；可以使用键盘或屏幕数字键。P 打开暂停菜单，可以手动保存或保存退出。右上角设置可改键。剧情胜利时自动记录章节。桌面存档位于 Windows 当前用户的 %LOCALAPPDATA%/RiceWatch，剧情与自定义各有一个存档槽。
 
-## 1.1 下载与在线游玩
+## 1.2 下载与在线游玩
 
-在 [GitHub Release](https://github.com/Jerry-114514/Protect-your-token/releases/tag/v1.1) 下载 Windows x64 安装包（`.msi`，按用户安装无需管理员），安装后从开始菜单启动 Protect Your Token。也可以下载 Release 中的 `Protect-Your-Token-1.1-Web.zip`，完整解压后用浏览器打开 index.html 离线游玩。
+在 [GitHub Release](https://github.com/Jerry-114514/Protect-your-token/releases/tag/v1.2) 下载 Windows x64 安装包（`.msi`，按用户安装无需管理员），安装后从开始菜单启动 Protect Your Token。也可以下载 Release 中的 `Protect-Your-Token-1.2-Web.zip`，完整解压后用浏览器打开 index.html 离线游玩；`Protect-Your-Token-1.2.zip` 为含源码与桌面程序的完整包。
+
+### 1.2 更新内容
+
+- **成就与统计系统**：每夜统计（设备时长/分系统耗电/拦截/扣盆）+ 10 个成就 + 生涯档案（TOKEN_STATS_V1 独立文件）；读档恢复的夜不计成就（防 S/L）。
+- **第 6 角色 Gemini**：第 5 夜增援，走右门，「声音诱饵」机制——在监控里放假影，检测不会被骗，被盯着会冻结；真身可入侵可拦截。
+- **随机夜间事件**：电涌（6 秒耗电翻倍，开始/结束都通知）、监控干扰（5 秒雪花）、管道异响；独立 RNG 不污染 AI 随机流；仅故事第 2–5 夜启用。
+- **无尽模式 + 挑战修饰器 + 最高分榜**：全员上场、难度爬升、每整点补电、分数=存活×系数；低电量/禁检测/双倍耗电可组合；TOKEN_SCORES_V1 本地前 5 名。
+- **教学夜（Night 0）**：5 阶段脚本引导（门→检测→监控→省电→自由守夜），通关不解锁自定义、不计生涯。
+- **桌面表现层**：夜前简报过场、摄像头地图视图（M 键）、电量消耗曲线、设置页声音开关、教学/无尽入口与 HUD。
+- **存档**：SAVEGAME_V4（V3 + 事件/无尽/教学尾段），V1–V3 旧档照常加载。
+- **验证**：34/34 后端回归测试通过；原生/wasm 跨端一致性 PASS（70 事件、序列化状态与 RNG 完全一致）。
 
 ### 1.1 更新内容
 
