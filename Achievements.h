@@ -82,8 +82,8 @@ inline bool collector(const NightStats&, const LifetimeStats&, const GameSnapsho
 
 } // namespace achievementDetail
 
-// 成就定义表（顺序与枚举一致，便于按 id 索引）。
-inline constexpr AchievementDef kAchievements[kAchievementCount] = {
+// 成就定义表（std::array，顺序与枚举一致，便于按 id 索引；size() 即总数）。
+inline constexpr std::array<AchievementDef, kAchievementCount> kAchievements = {{
     {AchievementId::FirstShift,  "初次值班", "通关任意剧情夜",                 false, achievementDetail::firstShift},
     {AchievementId::FullWeek,    "全勤值守", "通关剧情第 5 夜",                false, achievementDetail::fullWeek},
     {AchievementId::NoDoorNight, "无门之夜", "全程不关任何门并通关",           false, achievementDetail::noDoorNight},
@@ -94,7 +94,7 @@ inline constexpr AchievementDef kAchievements[kAchievementCount] = {
     {AchievementId::GhostNight,  "幽灵之夜", "第 3/4 夜监控开启不超过 30 秒并通关", false, achievementDetail::ghostNight},
     {AchievementId::CustomDebut, "自定义首秀", "通关任意自定义夜",             false, achievementDetail::customDebut},
     {AchievementId::Collector,   "收藏家",   "解锁其余全部成就",               false, achievementDetail::collector},
-};
+}};
 
 // 按 id 取成就名（越界返回 "?"）。
 inline const char* achievementName(AchievementId id) {

@@ -21,7 +21,11 @@
 // 引入 Gemini（1.2 第二步）
 
 #include <algorithm>
-// 引入 std::clamp 等
+// 引入 std::clamp / std::any_of / std::transform 等
+#include <functional>
+// 引入 std::function（工厂注册表值类型）
+#include <map>
+// 引入 std::map（类型→构造器注册表，替代 switch 工厂）
 #include <memory>
 // 引入 std::make_unique
 #include <ostream>
@@ -32,28 +36,26 @@
 namespace {
 // 匿名命名空间：工厂函数只在本文可见
 
+// 工厂注册表：类型 → 构造器（std::map + std::function + make_unique）。
+// 新增角色只需在表中登记一行，不必再改 switch 分支（开闭原则）。
+const std::map<AnimatronicType, std::function<std::unique_ptr<Animatronic>()>>& animatronicFactory() {
+    static const std::map<AnimatronicType, std::function<std::unique_ptr<Animatronic>()>> table = {
+        {AnimatronicType::GPT,        [] { return std::make_unique<GPT>(); }},
+        {AnimatronicType::Claude,     [] { return std::make_unique<Claude>(); }},
+        {AnimatronicType::Qwen,       [] { return std::make_unique<Qwen>(); }},
+        {AnimatronicType::DouBao,     [] { return std::make_unique<DouBao>(); }},
+        {AnimatronicType::DeepSeek,   [] { return std::make_unique<DeepSeek>(); }},
+        {AnimatronicType::FakeClaude, [] { return std::make_unique<FakeClaude>(); }},
+        {AnimatronicType::Gemini,     [] { return std::make_unique<Gemini>(); }}, // 1.2 第二步
+    };
+    return table;
+}
+
 // 按枚举类型建对应的玩偶对象，reset 时循环调用即可。
 std::unique_ptr<Animatronic> makeAnimatronic(AnimatronicType type) {
-    switch (type) {
-    case AnimatronicType::GPT:        return std::make_unique<GPT>();
-    // 建 GPT
-    case AnimatronicType::Claude:     return std::make_unique<Claude>();
-    // 建 Claude
-    case AnimatronicType::Qwen:       return std::make_unique<Qwen>();
-    // 建 Qwen
-    case AnimatronicType::DouBao:     return std::make_unique<DouBao>();
-    // 建 DouBao
-    case AnimatronicType::DeepSeek:   return std::make_unique<DeepSeek>();
-    // 建 DeepSeek
-    case AnimatronicType::FakeClaude: return std::make_unique<FakeClaude>();
-    // 建 FakeClaude
-    case AnimatronicType::Gemini:     return std::make_unique<Gemini>();
-    // 建 Gemini（1.2 第二步）
-    case AnimatronicType::Count:      break;
-    // Count 不是真实角色，跳过
-    }
-    return nullptr;
-    // 未匹配到则返回空指针
+    const auto& table = animatronicFactory();
+    const auto it = table.find(type);            // Count 等非真实角色查不到
+    return it == table.end() ? nullptr : it->second(); // 命中则经多态基类指针返回
 }
 
 } // namespace
@@ -181,16 +183,14 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
     ctx.aggression = aggression_;
     // 前进成功率
 
+    // 判断当前是否有 Claude / FakeClaude 守在门口（std::any_of 替代手写循环）。
     auto anyClaudeAtDoor = [&]() {
-        for (const auto& a : animatronics_) {
+        return std::any_of(animatronics_.begin(), animatronics_.end(), [](const auto& a) {
             const AnimatronicType t = a->state().type;
-            if ((t == AnimatronicType::Claude || t == AnimatronicType::FakeClaude) &&
-                a->state().atDoor)
-                return true;
-        }
-        return false;
+            return (t == AnimatronicType::Claude || t == AnimatronicType::FakeClaude) &&
+                   a->state().atDoor;
+        });
     };
-    // 判断当前是否有 Claude / FakeClaude 守在门口
 
     auto process = [&](Animatronic& a) {
         if (reachedPlayer_) return;
@@ -235,22 +235,19 @@ void AnimatronicAI::update(float dt, float nightElapsed, int watchedRoom,
 
 // 把每个玩偶的当前状态拷贝到 states_，供快照/检测系统只读访问。
 void AnimatronicAI::rebuildStates() {
-    states_.clear();
-    // 清空旧状态
-    states_.reserve(animatronics_.size());
-    // 预留容量避免多次分配
-    for (const auto& a : animatronics_) states_.push_back(a->state());
+    states_.resize(animatronics_.size());
+    // 调整到当前角色数（std::transform 原地覆写）
+    std::transform(animatronics_.begin(), animatronics_.end(), states_.begin(),
+                   [](const auto& a) { return a->state(); });
     // 逐个拷状态
 }
 
 // 检测系统：某扇门口（左/右）是否有玩偶在门口（atDoor）。
 bool AnimatronicAI::isAtDoor(Route route) const {
-    for (const auto& s : states_) {
-        if (s.route == route && s.atDoor) return true;
-        // 路线匹配且在门口就返回 true
-    }
-    return false;
-    // 没有则返回 false
+    // std::any_of：路线匹配且在门口即为 true。
+    return std::any_of(states_.begin(), states_.end(), [route](const AnimatronicState& s) {
+        return s.route == route && s.atDoor;
+    });
 }
 
 // 存档：写前进成功率、每个角色的配置、以及每个玩偶的动态状态。

@@ -1,6 +1,8 @@
 #pragma once
 // 头文件保护：防止重复包含
 
+#include <array>
+// 引入 std::array（左右两侧累计器，替代裸 C 数组）
 #include <cstdint>
 // 引入 std::uint32_t（成就位图）
 
@@ -9,8 +11,8 @@
 
 // 每夜统计累计器：由 GameWorld 在每个逻辑步累加，随快照拷给表现层。
 struct NightStats {
-    float doorClosedSeconds[2] = {0.f, 0.f}; // 左/右门关闭累计秒数
-    float detectOnSeconds[2]   = {0.f, 0.f}; // 左/右检测开启累计秒数
+    std::array<float, 2> doorClosedSeconds{}; // 左/右门关闭累计秒数（std::array 替代裸数组）
+    std::array<float, 2> detectOnSeconds{};   // 左/右检测开启累计秒数
     float cameraOpenSeconds    = 0.f;        // 监控开启累计秒数
     float powerByDoor          = 0.f;        // 门消耗 token（含总倍率）
     float powerByDetect        = 0.f;        // 检测消耗 token（含总倍率）

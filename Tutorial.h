@@ -5,6 +5,8 @@
 // 引入 CommandType / GameSnapshot（目标判定需要）
 #include "SaveUtil.h"
 // 引入序列化模板与异常体系（1.5 重构）
+#include <array>
+// 引入 std::array（教学阶段表，替代裸 C 数组）
 #include <istream>
 // 引入 std::istream（读档）
 #include <ostream>
@@ -51,17 +53,17 @@ inline bool freePlay(const GameSnapshot&, const GameSnapshot&) {
 }
 } // namespace tutorialDetail
 
-// 教学阶段表（顺序即阶段号）。
-inline constexpr TutorialStage kTutorialStages[] = {
+// 教学阶段表（std::array，顺序即阶段号）。
+inline constexpr std::array<TutorialStage, 5> kTutorialStages = {{
     {"拦截系统", "按左门键开关一次左门——关着的门能挡住门口的 AI。", tutorialDetail::doorToggled},
     {"检测系统", "按左检测键开启检测——它只报警不拦截，帮你提前发现门口动静。", tutorialDetail::detectOpened},
     {"监控系统", "按监控键打开监控——能看到各房间，但会持续耗电。", tutorialDetail::cameraOpened},
     {"省电收尾", "关掉监控、把左门恢复开启——设备按需使用，别浪费 token。", tutorialDetail::cleanedUp},
     {"自由守夜", "综合运用所学，守到早上 6 点。提示：监控盯住 GPT 它就不动。", tutorialDetail::freePlay},
-};
+}};
 
-// 教学阶段总数。
-constexpr int kTutorialStageCount = static_cast<int>(sizeof(kTutorialStages) / sizeof(kTutorialStages[0]));
+// 教学阶段总数（std::array::size()，替代 sizeof 除法）。
+constexpr int kTutorialStageCount = static_cast<int>(kTutorialStages.size());
 
 // 教学夜运行时状态：当前阶段 + 上一步快照（用于目标判定的 before/after 对比）。
 class TutorialState {
