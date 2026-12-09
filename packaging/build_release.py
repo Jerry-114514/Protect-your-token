@@ -8,7 +8,7 @@ import msilib as msi
 from msilib import schema, sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2"
+VERSION = "1.5"
 PORTRAITS = [Path("art/portraits", name + ".jpg")
              for name in ("Claude", "DeepSeek", "DouBao", "GPT", "QWen", "Gemini")]
 BINARIES = ["RiceWatch.exe", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"]
