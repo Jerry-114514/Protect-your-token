@@ -3,6 +3,8 @@
 
 #include "Types.h"
 // 引入 CommandType / GameSnapshot（目标判定需要）
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <istream>
 // 引入 std::istream（读档）
 #include <ostream>
@@ -101,18 +103,16 @@ public:
 
     // 存档：激活标志 + 阶段号（前置快照不持久化，读档后重建）。
     void saveState(std::ostream& os) const {
-        os << active_ << ' ' << step_ << '\n';
+        saveutil::writeFields(os, active_, step_);
+        os << '\n';
     }
-    // 读档：校验阶段范围，非法拒绝。
-    bool loadState(std::istream& is) {
-        int active = 0, step = 0;  // 临时值
-        if (!(is >> active >> step)) return false;
-        if ((active != 0 && active != 1) || step < 0 || step >= kTutorialStageCount)
-            return false;          // 非法拒绝
+    // 读档：范围校验模板；非法抛 SaveFormatError（公共边界捕获）。
+    void loadState(std::istream& is) {
+        const int active = saveutil::readChecked<int>(is, 0, 1); // 激活标志
+        const int step = saveutil::readChecked<int>(is, 0, kTutorialStageCount - 1); // 阶段号
         active_ = active != 0;     // 提交
         step_ = step;
         hasBefore_ = false;        // 前置快照重建
-        return true;
     }
 
 private:

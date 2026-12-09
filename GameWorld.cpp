@@ -1,5 +1,7 @@
 #include "GameWorld.h"
 // 引入本类声明
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 
 #include <algorithm>
 // 引入 std::min / std::max / std::find_if
@@ -130,18 +132,25 @@ bool GameWorld::startCustomNight(const CustomModeSettings& settings, std::uint32
 
 // 存档：写出解锁状态（格式 TOKEN_PROGRESS_V1 <0|1>）。
 bool GameWorld::saveProgress(std::ostream& output) const {
-    output << "TOKEN_PROGRESS_V1 " << customUnlocked_ << '\n'; // 写版本号和解锁标记
+    output << "TOKEN_PROGRESS_V1 ";       // 版本号
+    saveutil::writeFields(output, customUnlocked_); // 解锁标记
+    output << '\n';
     return static_cast<bool>(output);     // 流是否仍可用
 }
 
-// 读档：校验版本与取值，成功后合并解锁状态（只增不减）。
+// 读档：校验版本与取值，成功后合并解锁状态（只增不减）；异常在边界捕获转 bool。
 bool GameWorld::loadProgress(std::istream& input) {
-    std::string version;                  // 版本字符串
-    int unlocked = -1;                    // 解锁标记
-    if (!(input >> version >> unlocked) || version != "TOKEN_PROGRESS_V1" ||
-        (unlocked != 0 && unlocked != 1)) return false; // 版本/取值非法 → 失败
-    customUnlocked_ = customUnlocked_ || unlocked == 1; // 解锁只增不减
-    return true;                          // 成功
+    try {
+        std::string version;              // 版本字符串
+        int unlocked = -1;                // 解锁标记
+        saveutil::readFields(input, version, unlocked);
+        if (version != "TOKEN_PROGRESS_V1" || (unlocked != 0 && unlocked != 1))
+            throw SaveFormatError("进度档案版本/取值非法");
+        customUnlocked_ = customUnlocked_ || unlocked == 1; // 解锁只增不减
+        return true;                      // 成功
+    } catch (const GameError&) {
+        return false;                     // 公共边界：坏档拒绝
+    }
 }
 
 // 带种子开局：先固定随机种子再按故事模式开局。
@@ -481,14 +490,14 @@ bool GameWorld::saveGame(std::ostream& output) const {
     out.imbue(std::locale::classic());
     out << std::setprecision(17);
     out << "SAVEGAME_V4\n";                   // 1.2 第二步：V4 = V3 + 夜间事件尾段
-    out << static_cast<int>(state_) << ' ' << night_ << ' '
-        << customMode_ << ' ' << customUnlocked_ << ' '
-        << totalPower_ << ' ' << nightElapsed_ << ' '
-        << pendingTime_ << ' ' << currentHour_ << '\n'; // 顶层字段
-    out << leftDoorClosed_ << ' ' << rightDoorClosed_ << ' '
-        << leftDetectOn_ << ' ' << rightDetectOn_ << ' '
-        << jumpscareTimer_ << ' ' << dsWasHumming_ << ' ' << dsWasCrawling_
-        << ' ' << paused_ << '\n';
+    saveutil::writeFields(out, static_cast<int>(state_), night_,
+                          customMode_, customUnlocked_, totalPower_,
+                          nightElapsed_, pendingTime_, currentHour_); // 顶层字段
+    out << '\n';
+    saveutil::writeFields(out, leftDoorClosed_, rightDoorClosed_,
+                          leftDetectOn_, rightDetectOn_, jumpscareTimer_,
+                          dsWasHumming_, dsWasCrawling_, paused_); // 防御字段
+    out << '\n';
     power_.saveState(out);                    // 电力
     out << '\n';
     cameras_.saveState(out);                  // 摄像头
@@ -505,7 +514,11 @@ bool GameWorld::saveGame(std::ostream& output) const {
 
 bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     GameWorld loaded;
-    if (!loaded.readGame(in, legacy)) return false;
+    try {
+        loaded.readGame(in, legacy);              // 内部异常契约：坏档抛 SaveFormatError
+    } catch (const GameError&) {
+        return false;                             // 公共边界：异常转 bool（坏档拒绝，语义不变）
+    }
     loaded.customUnlocked_ = loaded.customUnlocked_ || customUnlocked_;
     // 生涯档案跨读档保留（与解锁进度同语义）；本夜统计标记无效 → 读档夜不计成就。
     loaded.stats_ = stats_;
@@ -524,21 +537,22 @@ bool GameWorld::loadGame(std::istream& in, LegacyBalance legacy) {
     return true;
 }
 
-bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
+void GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
+    // 内部异常契约：任一字段缺失/非法抛 SaveFormatError，loadGame 统一捕获转 bool。
     std::string magic;                        // 版本魔数
-    if (!(in >> magic) || (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2" &&
-                           magic != "SAVEGAME_V3" && magic != "SAVEGAME_V4")) return false;
+    saveutil::readFields(in, magic);
+    if (magic != "SAVEGAME_V1" && magic != "SAVEGAME_V2" &&
+        magic != "SAVEGAME_V3" && magic != "SAVEGAME_V4")
+        throw SaveFormatError("存档魔数不符");
     const bool includesRandomState = magic != "SAVEGAME_V1";
     const bool hasNightEvents = magic == "SAVEGAME_V4"; // V4 才有夜间事件尾段
     const bool hasDoorRate = magic == "SAVEGAME_V3" || magic == "SAVEGAME_V4"; // V3/V4 带门耗电
     int state = 0;                            // 顶层状态（先读成 int）
-    if (!(in >> state >> night_ >> customMode_ >> customUnlocked_
-              >> totalPower_ >> nightElapsed_ >> pendingTime_ >> currentHour_))
-        return false;                         // 顶层字段读失败
-    if (!(in >> leftDoorClosed_ >> rightDoorClosed_ >> leftDetectOn_ >> rightDetectOn_
-             >> jumpscareTimer_ >> dsWasHumming_ >> dsWasCrawling_))
-        return false;                         // 防御字段读失败
-    if (includesRandomState && !(in >> paused_)) return false;
+    saveutil::readFields(in, state, night_, customMode_, customUnlocked_,
+                         totalPower_, nightElapsed_, pendingTime_, currentHour_);
+    saveutil::readFields(in, leftDoorClosed_, rightDoorClosed_, leftDetectOn_, rightDetectOn_,
+                         jumpscareTimer_, dsWasHumming_, dsWasCrawling_);
+    if (includesRandomState) saveutil::readFields(in, paused_);
     // 先读顶层字段中的无尽标记不可行（无尽状态在尾段），故时钟上限校验放到读尾段之后：
     // 这里只校验与无尽无关的字段；nightElapsed/currentHour 的一致性在后面按模式分别校验。
     if (state < static_cast<int>(GameState::NightIntro) || state > static_cast<int>(GameState::Victory) ||
@@ -547,39 +561,41 @@ bool GameWorld::readGame(std::istream& in, LegacyBalance legacy) {
         !std::isfinite(nightElapsed_) || nightElapsed_ < 0.f ||
         !std::isfinite(pendingTime_) || pendingTime_ < 0.0 || pendingTime_ >= kStep ||
         !std::isfinite(jumpscareTimer_) || jumpscareTimer_ < 0.f || jumpscareTimer_ > kJumpscareDuration)
-        return false;
-    if (!power_.loadState(in, hasDoorRate, includesRandomState ? legacy : LegacyBalance::V09)) return false;  // 电力读失败
-    if (!cameras_.loadState(in)) return false;// 摄像头读失败
+        throw SaveFormatError("存档顶层字段非法");
+    power_.loadState(in, hasDoorRate, includesRandomState ? legacy : LegacyBalance::V09); // 电力（非法即抛）
+    cameras_.loadState(in);                   // 摄像头（非法即抛）
     // V4 存档含 Gemini（7 角色）；V1/V2/V3 旧档只有 6 角色，读档时 Gemini 不上场。
     const int rosterCount = hasNightEvents ? kAnimatronicCount : kAnimatronicCount - 1;
-    if (power_.level() > totalPower_ || !ai_.loadState(in, includesRandomState, rosterCount)) return false;
+    if (power_.level() > totalPower_) throw SaveFormatError("剩余电量超过总电量");
+    ai_.loadState(in, includesRandomState, rosterCount); // AI（多态读档，非法即抛）
     if (hasNightEvents) {
-        if (!eventsNight_.loadState(in)) return false; // V4 事件尾段读失败/非法
-        if (!endless_.loadState(in)) return false;     // 无尽状态读失败/非法
-        if (!(in >> modifiers_)) return false;         // 修饰器掩码读失败
-        if ((modifiers_ & ~ModifierAll) != 0) return false; // 未知修饰器位拒绝
-        if (!tutorial_.loadState(in)) return false;    // 教学夜状态读失败/非法
+        eventsNight_.loadState(in);           // V4 事件尾段（非法即抛）
+        endless_.loadState(in);               // 无尽状态（非法即抛）
+        saveutil::readFields(in, modifiers_); // 修饰器掩码
+        if ((modifiers_ & ~ModifierAll) != 0) throw SaveFormatError("未知修饰器位");
+        tutorial_.loadState(in);              // 教学夜状态（非法即抛）
         // 教学夜标记与夜数一致性：night 0 必须 tutorialActive，反之亦然。
-        if ((night_ == 0) != tutorial_.active()) return false;
+        if ((night_ == 0) != tutorial_.active()) throw SaveFormatError("教学夜标记与夜数矛盾");
     } else {
         eventsNight_.reset(0, false);         // V1/V2/V3 旧档：无事件状态（清零、关闭）
         endless_.deactivate();                // 旧档无无尽状态
         modifiers_ = 0;                       // 旧档无修饰器
         tutorial_.deactivate();               // 旧档无教学状态
-        if (night_ == 0) return false;        // 旧档不可能有教学夜
+        if (night_ == 0) throw SaveFormatError("旧档不可能有教学夜");
     }
     in >> std::ws;
-    if (in.bad() || !in.eof()) return false;
+    if (in.bad() || !in.eof()) throw SaveFormatError("存档含多余内容");
     // 时钟一致性：无尽模式可超过 6 点（无上限）；故事/自定义仍限制在 6 点内。
-    if (currentHour_ != static_cast<int>(nightElapsed_ / kHourDuration)) return false;
-    if (!endless_.active() && nightElapsed_ > 6 * kHourDuration) return false;
+    if (currentHour_ != static_cast<int>(nightElapsed_ / kHourDuration))
+        throw SaveFormatError("时钟与累计秒数矛盾");
+    if (!endless_.active() && nightElapsed_ > 6 * kHourDuration)
+        throw SaveFormatError("非无尽模式时钟越界");
 
     // 状态与角色一致性：游玩/停电档不允许已有角色入侵（读档后会立刻跳杀）；
     // 入侵过渡/失败档必须恰有一个入侵者（结算画面要用）。矛盾档视为坏档拒绝。
     const bool invaded = ai_.reachedPlayer();
     if (((state == static_cast<int>(GameState::Playing) || state == static_cast<int>(GameState::PowerOutage)) && invaded) ||
         ((state == static_cast<int>(GameState::Jumpscare) || state == static_cast<int>(GameState::GameOver)) && !invaded))
-        return false;
+        throw SaveFormatError("顶层状态与入侵标记矛盾");
     state_ = static_cast<GameState>(state);
-    return true;
 }

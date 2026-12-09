@@ -1,5 +1,7 @@
 #include "CameraSystem.h"
 // 引入本类的声明
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <ostream>
 // 引入 std::ostream（saveState 写入用）
 #include <istream>
@@ -19,10 +21,11 @@ void CameraSystem::select(int cameraId) {
 
 // 存档：写开启状态和当前画面。
 void CameraSystem::saveState(std::ostream& os) const {
-    os << open_ << ' ' << current_;
+    saveutil::writeFields(os, open_, current_);
 }
 
-// 读档：读回开启状态和当前画面。
-bool CameraSystem::loadState(std::istream& is) {
-    return (is >> open_ >> current_) && current_ >= -1 && current_ < kCameraCount;
+// 读档：读回开启状态和当前画面；非法抛 SaveFormatError。
+void CameraSystem::loadState(std::istream& is) {
+    saveutil::readFields(is, open_);
+    current_ = saveutil::readChecked<int>(is, -1, kCameraCount - 1);
 }

@@ -255,10 +255,11 @@ bool AnimatronicAI::isAtDoor(Route route) const {
 
 // 存档：写前进成功率、每个角色的配置、以及每个玩偶的动态状态。
 void AnimatronicAI::saveState(std::ostream& os) const {
-    os << aggression_ << '\n';                       // 前进成功率
-    for (int i = 0; i < kAnimatronicCount; ++i) {
-        const auto& s = settings_.ai[i];             // 该角色配置
-        os << s.enabled << ' ' << s.moveSpeed << ' ' << s.restSeconds << '\n'; // 上场/速度/休息
+    saveutil::writeFields(os, aggression_);          // 前进成功率
+    os << '\n';
+    for (const auto& s : settings_.ai) {             // 该角色配置（std::array 范围遍历）
+        saveutil::writeFields(os, s.enabled, s.moveSpeed, s.restSeconds); // 上场/速度/休息
+        os << '\n';
     }
     for (const auto& a : animatronics_) {
         a->saveState(os);                            // 玩偶自身状态
@@ -268,35 +269,33 @@ void AnimatronicAI::saveState(std::ostream& os) const {
 }
 
 // 读档：先读配置并按配置重建玩偶，再逐个恢复玩偶的动态状态。
-bool AnimatronicAI::loadState(std::istream& is, bool includesRandomState, int rosterCount) {
-    float aggression = 0.f;                          // 暂存前进成功率
-    if (!(is >> aggression) || !std::isfinite(aggression) || aggression < 0.f || aggression > 1.f)
-        return false;
-    if (rosterCount < 1 || rosterCount > kAnimatronicCount) return false; // 角色数非法
+void AnimatronicAI::loadState(std::istream& is, bool includesRandomState, int rosterCount) {
+    // 范围校验读取模板：越界/非有限数直接抛 SaveFormatError。
+    const float aggression = saveutil::readChecked<float>(is, 0.f, 1.f); // 前进成功率
+    if (rosterCount < 1 || rosterCount > kAnimatronicCount)
+        throw SaveFormatError("存档角色数非法");
     CustomModeSettings settings;                     // 重建用的配置
     for (int i = 0; i < kAnimatronicCount; ++i) {
         auto& s = settings.ai[i];                    // 该角色配置
         if (i < rosterCount) {
-            if (!(is >> s.enabled >> s.moveSpeed >> s.restSeconds)) return false; // 读配置失败
+            saveutil::readFields(is, s.enabled, s.moveSpeed, s.restSeconds); // 读配置（缺失即抛）
         } else {
             s.enabled = false;                       // 存档时不存在的角色（如旧档无 Gemini）→ 不上场
         }
     }
-    if (!settings.isValid()) return false;
+    if (!settings.isValid()) throw SaveFormatError("存档角色配置非法");
     reset(settings);                                 // 按配置重建玩偶（会重设 aggression_）
     aggression_ = aggression;                        // 恢复保存的前进成功率
     for (const auto& a : animatronics_) {
-        a->loadState(is);
-        if (!is) return false;
+        a->loadState(is);                            // 多态读档（子类校验失败即抛）
         if (a->reachedPlayer()) {
-            if (reachedPlayer_) return false;
+            if (reachedPlayer_) throw SaveFormatError("存档存在多个入侵者");
             reachedPlayer_ = true;
             intruderId_ = a->state().id;
         }
     }
-    if (includesRandomState && !(is >> rng_)) return false;
+    if (includesRandomState) saveutil::readFields(is, rng_); // RNG 全量词表（缺失即抛）
     rebuildStates();                                 // 刷新聚合状态
-    return static_cast<bool>(is);                    // 流是否仍可用
 }
 
 bool AnimatronicAI::isDeepSeekHumming() const { return deepSeek_ && deepSeek_->humming(); }

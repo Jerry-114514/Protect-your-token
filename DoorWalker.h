@@ -71,18 +71,19 @@ public:
     // 存档：先写公共字段，再写自己的两个计时器。
     void saveState(std::ostream& os) const override {
         saveCommon(os);                                     // 公共字段
-        os << moveTimer_ << ' ' << attackTimer_ << ' ';     // 前进计时 + 门口停留计时
+        saveutil::writeFields(os, moveTimer_, attackTimer_); // 前进计时 + 门口停留计时
+        os << ' ';                                          // 历史格式尾随空格
     }
-    // 读档：先读公共字段，再读自己的两个计时器。
+    // 读档：先读公共字段，再读自己的两个计时器；非法抛 SaveFormatError。
     void loadState(std::istream& is) override {
-        loadCommon(is);                                     // 公共字段
-        if (!(is >> moveTimer_ >> attackTimer_)) return;
+        loadCommon(is);                                     // 公共字段（含校验）
+        saveutil::readFields(is, moveTimer_, attackTimer_);
         // 校验：计时器有限、前进计时非负、停留计时不超过窗口；
         // 仍在门口等待（未入侵）时停留计时必须为正，避免坏档读档即入侵。
         if (!std::isfinite(moveTimer_) || !std::isfinite(attackTimer_) ||
             moveTimer_ < 0.f || attackTimer_ > kDoorWait ||
             (state_.atDoor && !reachedPlayer_ && attackTimer_ <= 0.f))
-            is.setstate(std::ios::failbit);
+            throw SaveFormatError("走门玩偶计时器非法");
     }
 
 protected:

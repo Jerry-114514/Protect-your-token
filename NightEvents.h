@@ -3,6 +3,8 @@
 
 #include "GameRandom.h"
 // 引入独立随机源（事件调度用自己的 RNG，不污染 AI 的随机流）
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <cstdint>
 // 引入 std::uint32_t（种子）
 #include <istream>
@@ -98,31 +100,28 @@ public:
 
     // 存档：电涌/干扰计时 + 下次间隔 + 异响冷却 + 启用标志 + 独立 RNG。
     void saveState(std::ostream& os) const {
-        os << surgeTimer_ << ' ' << staticTimer_ << ' ' << nextEventIn_ << ' '
-           << ventCooldown_ << ' ' << enabled_ << '\n'; // 事件状态行
+        saveutil::writeFields(os, surgeTimer_, staticTimer_, nextEventIn_,
+                              ventCooldown_, enabled_); // 事件状态行
+        os << '\n';
         os << rng_ << '\n';           // 独立 RNG（625 词）
     }
-    // 读档：校验计时有限非负、不超上限；启用标志 0/1；RNG 完整。
-    bool loadState(std::istream& is) {
-        float surge = 0.f, staticT = 0.f, next = 0.f, vent = 0.f; // 临时计时
-        int enabled = 0;          // 临时启用标志
-        if (!(is >> surge >> staticT >> next >> vent >> enabled)) return false; // 读失败
-        if (!std::isfinite(surge) || surge < 0.f || surge > kSurgeDuration ||
-            !std::isfinite(staticT) || staticT < 0.f || staticT > kStaticDuration ||
-            !std::isfinite(next) || next < 0.f || next > kIntervalMax ||
-            !std::isfinite(vent) || vent < 0.f || vent > kVentCooldown ||
-            (enabled != 0 && enabled != 1))
-            return false;         // 任一非法拒绝
-        if (surge > 0.f && staticT > 0.f) return false; // 电涌与干扰不得重叠
+    // 读档：范围校验模板 + 事务提交；非法抛 SaveFormatError（公共边界捕获）。
+    void loadState(std::istream& is) {
+        const float surge = saveutil::readChecked<float>(is, 0.f, kSurgeDuration);
+        const float staticT = saveutil::readChecked<float>(is, 0.f, kStaticDuration);
+        const float next = saveutil::readChecked<float>(is, 0.f, kIntervalMax);
+        const float vent = saveutil::readChecked<float>(is, 0.f, kVentCooldown);
+        const int enabled = saveutil::readChecked<int>(is, 0, 1); // 启用标志 0/1
+        if (surge > 0.f && staticT > 0.f)
+            throw SaveFormatError("电涌与干扰不得重叠");
         GameRandom loaded{0};     // 临时 RNG
-        if (!(is >> loaded)) return false; // RNG 读失败
-        surgeTimer_ = surge;      // 提交
+        saveutil::readFields(is, loaded); // RNG 全量词表（缺失即抛）
+        surgeTimer_ = surge;      // 全部校验通过才提交（事务性）
         staticTimer_ = staticT;
         nextEventIn_ = next;
         ventCooldown_ = vent;
         enabled_ = enabled != 0;
         rng_ = loaded;
-        return true;              // 成功
     }
 
 private:

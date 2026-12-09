@@ -51,8 +51,9 @@ public:
     // 覆盖前进成功率（无尽模式难度爬升用，1.2 第三步）
     void saveState(std::ostream& os) const;
     // 把配置和每个玩偶的状态写入流（存档，始终写当前全部角色）
-    bool loadState(std::istream& is, bool includesRandomState = true, int rosterCount = kAnimatronicCount);
-    // 从流恢复配置和每个玩偶的状态（读档）；rosterCount 为存档时的角色数（旧档 6，新档 7）
+    void loadState(std::istream& is, bool includesRandomState = true, int rosterCount = kAnimatronicCount);
+    // 从流恢复配置和每个玩偶的状态（读档）；rosterCount 为存档时的角色数（旧档 6，新档 7）。
+    // 内部异常契约：字段缺失/非法抛 SaveFormatError，由 GameWorld 公共边界统一捕获。
     void update(float dt, float nightElapsed, int watchedRoom,
                 bool leftDoorClosed = false, bool rightDoorClosed = false);
     // 每逻辑步更新所有玩偶

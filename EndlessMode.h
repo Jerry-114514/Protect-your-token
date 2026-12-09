@@ -1,6 +1,8 @@
 #pragma once
 // 头文件保护：防止重复包含
 
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <cstdint>
 // 引入 std::uint32_t（修饰器掩码/种子）
 #include <cmath>
@@ -9,6 +11,8 @@
 // 引入 std::istream（读档）
 #include <ostream>
 // 引入 std::ostream（存档）
+#include <limits>
+// 引入 std::numeric_limits（存活时长上限校验）
 
 // 挑战修饰器位标志（可组合，1.2 第三步）。
 enum ChallengeModifier : std::uint32_t {
@@ -83,32 +87,28 @@ public:
 
     // 存档：激活标志 + 时长 + 等级 + 补给倒计时 + 配置。
     void saveState(std::ostream& os) const {
-        os << active_ << ' ' << elapsed_ << ' ' << level_ << ' ' << nextResupply_ << '\n';
-        os << settings_.totalPower << ' ' << settings_.modifiers << ' '
-           << settings_.resupplyAmount << ' ' << settings_.rampSeconds << '\n';
+        saveutil::writeFields(os, active_, elapsed_, level_, nextResupply_);
+        os << '\n';
+        saveutil::writeFields(os, settings_.totalPower, settings_.modifiers,
+                              settings_.resupplyAmount, settings_.rampSeconds);
+        os << '\n';
     }
-    // 读档：校验取值范围，非法拒绝。
-    bool loadState(std::istream& is) {
-        int active = 0;              // 临时激活标志
-        float elapsed = 0.f, next = 0.f; // 临时计时
-        int level = 0;               // 临时等级
-        if (!(is >> active >> elapsed >> level >> next)) return false;
+    // 读档：范围校验模板 + 事务提交；非法抛 SaveFormatError（公共边界捕获）。
+    void loadState(std::istream& is) {
+        const int active = saveutil::readChecked<int>(is, 0, 1); // 激活标志
+        const float elapsed = saveutil::readChecked<float>(is, 0.f, std::numeric_limits<float>::max());
+        const int level = saveutil::readChecked<int>(is, 1, 20); // 难度等级
+        const float next = saveutil::readChecked<float>(is, 0.f, kResupplyInterval);
         EndlessSettings loaded;      // 临时配置
-        if (!(is >> loaded.totalPower >> loaded.modifiers
-                   >> loaded.resupplyAmount >> loaded.rampSeconds)) return false;
-        if ((active != 0 && active != 1) ||
-            !std::isfinite(elapsed) || elapsed < 0.f ||
-            level < 1 || level > 20 ||
-            !std::isfinite(next) || next < 0.f || next > kResupplyInterval ||
-            !loaded.isValid())
-            return false;            // 任一非法拒绝
-        active_ = active != 0;       // 提交
+        saveutil::readFields(is, loaded.totalPower, loaded.modifiers,
+                             loaded.resupplyAmount, loaded.rampSeconds);
+        if (!loaded.isValid()) throw SaveFormatError("无尽配置非法");
+        active_ = active != 0;       // 全部校验通过才提交（事务性）
         elapsed_ = elapsed;
         level_ = level;
         nextResupply_ = next;
         settings_ = loaded;
         score_ = score();            // 重算分数
-        return true;
     }
 
 private:

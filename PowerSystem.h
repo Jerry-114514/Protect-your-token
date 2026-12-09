@@ -31,7 +31,7 @@ public:
     void setModifierDrainFactor(double factor) { modifierDrainFactor_ = factor; }
     // 挑战修饰器耗电倍率（双倍耗电=2，否则=1）：与事件倍率相乘，可叠加（1.2 第三步）。
     void saveState(std::ostream& os) const; // 把剩余电量/耗电倍率/摄像头耗电写入流
-    bool loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy);       // 从流恢复这三个值
+    void loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy);       // 从流恢复（非法抛 SaveFormatError）
 
 private:
     double doorDrain_ = kDoorDrain;

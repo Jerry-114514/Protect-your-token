@@ -1,4 +1,6 @@
 #pragma once
+#include "SaveUtil.h"
+// 引入异常体系（RNG 全量词表读档失败抛 SaveFormatError）
 #include <array>
 #include <cstdint>
 #include <istream>
@@ -63,8 +65,11 @@ public:
         return out<<r.cursor_;
     }
     friend std::istream& operator>>(std::istream& in,GameRandom& r){
-        for(auto& word:r.words_)if(!(in>>word))return in;
-        if((in>>r.cursor_) && r.cursor_>624)in.setstate(std::ios::failbit);
+        // 全量词表 + 游标：任一缺失/越界抛 SaveFormatError（内部异常契约）。
+        // std::array 无流提取运算符，逐字经模板读取；游标单独读并校验。
+        for(auto& word:r.words_)saveutil::readFields(in,word);
+        saveutil::readFields(in,r.cursor_);
+        if(r.cursor_>624)throw SaveFormatError("随机源游标越界");
         return in;
     }
 };

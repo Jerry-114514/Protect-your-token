@@ -62,18 +62,18 @@ public:
     // 存档：基类公共字段 + 两个计时器之后，追加假影三字段。
     void saveState(std::ostream& os) const override {
         DoorWalker::saveState(os);                 // 公共 + 移动/停留计时
-        os << decoyTimer_ << ' ' << decoyRoom_ << ' ' << decoyCooldown_ << ' '; // 假影状态
+        saveutil::writeFields(os, decoyTimer_, decoyRoom_, decoyCooldown_); // 假影状态
+        os << ' ';                                 // 历史格式尾随空格
     }
-    // 读档：基类字段之后读假影三字段并校验。
+    // 读档：基类字段之后读假影三字段并校验；非法抛 SaveFormatError。
     void loadState(std::istream& is) override {
-        DoorWalker::loadState(is);                 // 公共 + 移动/停留计时（含校验）
-        if (!is) return;                           // 基类校验失败直接返回
-        if (!(is >> decoyTimer_ >> decoyRoom_ >> decoyCooldown_)) return; // 读假影字段
+        DoorWalker::loadState(is);                 // 公共 + 移动/停留计时（含校验，失败即抛）
+        saveutil::readFields(is, decoyTimer_, decoyRoom_, decoyCooldown_); // 读假影字段
         // 校验：计时有限非负、假影房间合法（激活时 0..3，否则 -1）、冷却非负。
         if (!std::isfinite(decoyTimer_) || decoyTimer_ < 0.f || decoyTimer_ > kDecoyDuration ||
             !std::isfinite(decoyCooldown_) || decoyCooldown_ < 0.f ||
             (decoyTimer_ > 0.f ? (decoyRoom_ < 0 || decoyRoom_ > 3) : decoyRoom_ != -1))
-            is.setstate(std::ios::failbit);        // 任一非法整档拒绝
+            throw SaveFormatError("Gemini 假影字段非法"); // 任一非法整档拒绝
     }
 
 protected:

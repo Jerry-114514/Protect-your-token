@@ -1,6 +1,8 @@
 #pragma once
 // 头文件保护：防止重复包含
 
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <algorithm>
 // 引入 std::sort / std::min
 #include <cmath>
@@ -41,36 +43,45 @@ public:
     // 序列化：魔数 + 条数 + 每条（分数 存活 等级）。
     bool save(std::ostream& output) const {
         output << "TOKEN_SCORES_V1\n";             // 版本魔数
-        output << entries_.size() << '\n';         // 条数
-        for (const auto& e : entries_)
-            output << e.score << ' ' << e.survived << ' ' << e.level << '\n'; // 逐条
+        saveutil::writeFields(output, entries_.size()); // 条数
+        output << '\n';
+        for (const auto& e : entries_) {
+            saveutil::writeFields(output, e.score, e.survived, e.level); // 逐条
+            output << '\n';
+        }
         return static_cast<bool>(output);          // 流是否可用
     }
 
     // 读档：校验后与现榜合并（取两侧并集的前 5 名），坏档拒绝且不改动现榜。
+    // 内部用模板校验 + 异常传播，公共边界捕获转 bool。
     bool load(std::istream& input) {
-        std::string magic;                         // 魔数
-        if (!(input >> magic) || magic != "TOKEN_SCORES_V1") return false; // 魔数校验
-        int count = 0;                             // 条数
-        if (!(input >> count) || count < 0 || count > kMaxEntries) return false; // 条数校验
-        std::vector<ScoreEntry> loaded;            // 临时榜单
-        for (int i = 0; i < count; ++i) {
-            ScoreEntry e;                          // 临时记录
-            if (!(input >> e.score >> e.survived >> e.level)) return false; // 读失败
-            if (!std::isfinite(e.score) || e.score < 0.f ||
-                !std::isfinite(e.survived) || e.survived < 0.f ||
-                e.level < 1 || e.level > 20)
-                return false;                      // 取值非法拒绝
-            loaded.push_back(e);                   // 收集
+        try {
+            std::string magic;                     // 魔数
+            saveutil::readFields(input, magic);
+            if (magic != "TOKEN_SCORES_V1") throw SaveFormatError("榜单魔数不符");
+            const int count = saveutil::readChecked<int>(input, 0, static_cast<int>(kMaxEntries));
+            std::vector<ScoreEntry> loaded;        // 临时榜单
+            loaded.reserve(static_cast<std::size_t>(count));
+            for (int i = 0; i < count; ++i) {
+                ScoreEntry e;                      // 临时记录
+                saveutil::readFields(input, e.score, e.survived);
+                e.level = saveutil::readChecked<int>(input, 1, 20); // 等级范围
+                if (!std::isfinite(e.score) || e.score < 0.f ||
+                    !std::isfinite(e.survived) || e.survived < 0.f)
+                    throw SaveFormatError("榜单取值非法");
+                loaded.push_back(e);               // 收集
+            }
+            input >> std::ws;                      // 吃尾部空白
+            if (input.bad() || !input.eof()) throw SaveFormatError("榜单含多余内容");
+            // 合并：现榜 + 读入榜 → 排序 → 取前 5。
+            for (const auto& e : loaded) entries_.push_back(e); // 并入
+            std::sort(entries_.begin(), entries_.end(),
+                      [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
+            if (entries_.size() > kMaxEntries) entries_.resize(kMaxEntries); // 裁剪
+            return true;                           // 成功
+        } catch (const GameError&) {
+            return false;                          // 公共边界：异常转 bool，现榜不受污染
         }
-        input >> std::ws;                          // 吃尾部空白
-        if (input.bad() || !input.eof()) return false; // 不允许多余内容
-        // 合并：现榜 + 读入榜 → 排序 → 取前 5。
-        for (const auto& e : loaded) entries_.push_back(e); // 并入
-        std::sort(entries_.begin(), entries_.end(),
-                  [](const ScoreEntry& a, const ScoreEntry& b) { return a.score > b.score; });
-        if (entries_.size() > kMaxEntries) entries_.resize(kMaxEntries); // 裁剪
-        return true;                               // 成功
     }
 
 private:

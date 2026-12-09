@@ -79,7 +79,8 @@ public:
     std::vector<GameEvent> drainEvents(); // 取走并清空事件
 
 private:
-    bool readGame(std::istream& input, LegacyBalance legacy);
+    void readGame(std::istream& input, LegacyBalance legacy);
+    // 内部读档：字段缺失/非法抛 SaveFormatError，由 loadGame 公共边界捕获转 bool
     void beginNight();
     // 开局公共复位（时钟/防御/摄像头/事件/状态），电力与 AI 由调用方按模式设置
     void emit(GameEventType type, int animatronicId = -1, int room = -1);

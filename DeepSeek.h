@@ -88,14 +88,15 @@ public:
     // 存档：公共字段 + 阶段/各计时器/已爬段数。
     void saveState(std::ostream& os) const override {
         saveCommon(os);                                     // 公共字段
-        os << static_cast<int>(phase_) << ' ' << humTimer_ << ' ' << crawlTimer_ << ' '
-           << neutralizedTimer_ << ' ' << ventSteps_ << ' '; // 私有字段
+        saveutil::writeFields(os, static_cast<int>(phase_), humTimer_, crawlTimer_,
+                              neutralizedTimer_, ventSteps_); // 私有字段
+        os << ' ';                                          // 历史格式尾随空格
     }
-    // 读档：公共字段 + 私有字段。
+    // 读档：公共字段 + 私有字段；非法抛 SaveFormatError。
     void loadState(std::istream& is) override {
-        loadCommon(is);                                     // 公共字段
+        loadCommon(is);                                     // 公共字段（含校验）
         int phase = 0;                                      // 暂存阶段枚举值
-        if (!(is >> phase >> humTimer_ >> crawlTimer_ >> neutralizedTimer_ >> ventSteps_)) return;
+        saveutil::readFields(is, phase, humTimer_, crawlTimer_, neutralizedTimer_, ventSteps_);
         // Older saves can retain the final sub-step remainder after the basin expires.
         if ((phase == static_cast<int>(Phase::Humming) || phase == static_cast<int>(Phase::Crawling)) &&
             neutralizedTimer_ < 0.f && neutralizedTimer_ >= -1.f / 32.f)
@@ -109,10 +110,8 @@ public:
             (ventSteps_ == kVentSteps && !reachedPlayer_) ||
             // 爬行阶段房间号须与已爬段数一致（末段固定在最末格）。
             (phase == static_cast<int>(Phase::Crawling) &&
-             state_.room != (ventSteps_ >= kVentSteps ? kPathLength - 1 : ventSteps_))) {
-            is.setstate(std::ios::failbit);
-            return;
-        }
+             state_.room != (ventSteps_ >= kVentSteps ? kPathLength - 1 : ventSteps_)))
+            throw SaveFormatError("DeepSeek 阶段字段非法");
         phase_ = static_cast<Phase>(phase);                 // 恢复阶段
     }
 

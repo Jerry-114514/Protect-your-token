@@ -73,14 +73,15 @@ public:
     // 存档：公共字段 + 阶段/解封进度/冲刺计时/冲刺起点。
     void saveState(std::ostream& os) const override {
         saveCommon(os);                                     // 公共字段
-        os << static_cast<int>(phase_) << ' ' << unseal_ << ' '
-           << dashElapsed_ << ' ' << startRoom_ << ' ';     // 私有字段
+        saveutil::writeFields(os, static_cast<int>(phase_), unseal_,
+                              dashElapsed_, startRoom_);    // 私有字段
+        os << ' ';                                          // 历史格式尾随空格
     }
-    // 读档：公共字段 + 私有字段。
+    // 读档：公共字段 + 私有字段；非法抛 SaveFormatError。
     void loadState(std::istream& is) override {
-        loadCommon(is);                                     // 公共字段
+        loadCommon(is);                                     // 公共字段（含校验）
         int phase = 0;                                      // 暂存阶段枚举值
-        if (!(is >> phase >> unseal_ >> dashElapsed_ >> startRoom_)) return;
+        saveutil::readFields(is, phase, unseal_, dashElapsed_, startRoom_);
         if (phase < static_cast<int>(Phase::Sealing) || phase > static_cast<int>(Phase::Dashing) ||
             !std::isfinite(unseal_) || unseal_ < 0.f || unseal_ > 1.f ||
             !std::isfinite(dashElapsed_) || dashElapsed_ < 0.f || dashElapsed_ > kDashDuration ||
@@ -89,10 +90,8 @@ public:
             (phase == static_cast<int>(Phase::Sealing) &&
              (state_.room != kUnsealRoom || state_.atDoor || unseal_ >= 1.f)) ||
             // 冲刺阶段若已到门，则必已入侵（到门即结算，不会停留）。
-            (phase == static_cast<int>(Phase::Dashing) && state_.atDoor && !reachedPlayer_)) {
-            is.setstate(std::ios::failbit);
-            return;
-        }
+            (phase == static_cast<int>(Phase::Dashing) && state_.atDoor && !reachedPlayer_))
+            throw SaveFormatError("DouBao 阶段字段非法");
         phase_ = static_cast<Phase>(phase);                 // 恢复阶段
     }
 

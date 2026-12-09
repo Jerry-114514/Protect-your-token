@@ -3,6 +3,8 @@
 
 #include "Achievements.h"
 // 引入成就定义表
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <algorithm>
 // 引入 std::max（档案合并取大）
 #include <cmath>
@@ -58,40 +60,46 @@ std::vector<AchievementId> StatsSystem::evaluate(const NightStats& night,
 // 序列化：魔数 + 生涯六字段 + 解锁位图（十进制文本，与 TOKEN_PROGRESS_V1 风格一致）。
 bool StatsSystem::save(std::ostream& output) const {
     output << "TOKEN_STATS_V1\n";                   // 版本魔数
-    output << lifetime_.nightsPlayed << ' ' << lifetime_.nightsWon << ' '
-           << lifetime_.storyClearedMask << ' ' << lifetime_.totalRepels << ' '
-           << lifetime_.totalBasins << ' ' << lifetime_.bestPowerPct << '\n'; // 生涯字段
-    output << unlockedMask_ << '\n';                // 解锁位图
+    saveutil::writeFields(output, lifetime_.nightsPlayed, lifetime_.nightsWon,
+                          lifetime_.storyClearedMask, lifetime_.totalRepels,
+                          lifetime_.totalBasins, lifetime_.bestPowerPct); // 生涯字段
+    output << '\n';
+    saveutil::writeFields(output, unlockedMask_);   // 解锁位图
+    output << '\n';
     return static_cast<bool>(output);               // 流是否仍可用
 }
 
 // 读档：先读到临时对象做校验，全部合法才合并（事务性，坏档不污染现档）。
 // 解锁位图只增不减；生涯计数取两侧较大值（合并语义，与 loadProgress 一致）。
 bool StatsSystem::load(std::istream& input) {
-    std::string magic;                              // 版本魔数
-    if (!(input >> magic) || magic != "TOKEN_STATS_V1") return false; // 魔数校验
-    LifetimeStats loaded;                           // 临时档案
-    std::uint32_t mask = 0;                         // 临时位图
-    if (!(input >> loaded.nightsPlayed >> loaded.nightsWon >> loaded.storyClearedMask
-                >> loaded.totalRepels >> loaded.totalBasins >> loaded.bestPowerPct))
-        return false;                               // 字段读失败
-    if (!(input >> mask)) return false;             // 位图读失败
-    // 取值校验：计数非负、章节位不越界、百分比有限且 0..100、位图不越界。
-    if (loaded.nightsPlayed < 0 || loaded.nightsWon < 0 || loaded.nightsWon > loaded.nightsPlayed ||
-        loaded.storyClearedMask < 0 || loaded.storyClearedMask > 0x1F ||
-        loaded.totalRepels < 0 || loaded.totalBasins < 0 ||
-        !std::isfinite(loaded.bestPowerPct) || loaded.bestPowerPct < 0.f || loaded.bestPowerPct > 100.f ||
-        (mask & ~kAllAchievementsMask) != 0)
-        return false;                               // 任一非法整档拒绝
-    input >> std::ws;                               // 吃掉尾部空白
-    if (input.bad() || !input.eof()) return false;  // 不允许多余内容
-    // 合并：计数取大、位图按位或（只增不减）。
-    lifetime_.nightsPlayed = std::max(lifetime_.nightsPlayed, loaded.nightsPlayed);
-    lifetime_.nightsWon = std::max(lifetime_.nightsWon, loaded.nightsWon);
-    lifetime_.storyClearedMask |= loaded.storyClearedMask;
-    lifetime_.totalRepels = std::max(lifetime_.totalRepels, loaded.totalRepels);
-    lifetime_.totalBasins = std::max(lifetime_.totalBasins, loaded.totalBasins);
-    lifetime_.bestPowerPct = std::max(lifetime_.bestPowerPct, loaded.bestPowerPct);
-    unlockedMask_ |= mask;
-    return true;                                    // 成功
+    try {
+        std::string magic;                          // 版本魔数
+        saveutil::readFields(input, magic);
+        if (magic != "TOKEN_STATS_V1") throw SaveFormatError("生涯档案魔数不符");
+        LifetimeStats loaded;                       // 临时档案
+        std::uint32_t mask = 0;                     // 临时位图
+        saveutil::readFields(input, loaded.nightsPlayed, loaded.nightsWon);
+        loaded.storyClearedMask = saveutil::readChecked<int>(input, 0, 0x1F); // 章节位
+        saveutil::readFields(input, loaded.totalRepels, loaded.totalBasins);
+        loaded.bestPowerPct = saveutil::readChecked<float>(input, 0.f, 100.f); // 最佳百分比
+        saveutil::readFields(input, mask);
+        // 取值校验：计数非负、胜场不超开局、位图不含未知位。
+        if (loaded.nightsPlayed < 0 || loaded.nightsWon < 0 || loaded.nightsWon > loaded.nightsPlayed ||
+            loaded.totalRepels < 0 || loaded.totalBasins < 0 ||
+            (mask & ~kAllAchievementsMask) != 0)
+            throw SaveFormatError("生涯档案取值非法"); // 任一非法整档拒绝
+        input >> std::ws;                           // 吃掉尾部空白
+        if (input.bad() || !input.eof()) throw SaveFormatError("生涯档案含多余内容");
+        // 合并：计数取大、位图按位或（只增不减）。
+        lifetime_.nightsPlayed = std::max(lifetime_.nightsPlayed, loaded.nightsPlayed);
+        lifetime_.nightsWon = std::max(lifetime_.nightsWon, loaded.nightsWon);
+        lifetime_.storyClearedMask |= loaded.storyClearedMask;
+        lifetime_.totalRepels = std::max(lifetime_.totalRepels, loaded.totalRepels);
+        lifetime_.totalBasins = std::max(lifetime_.totalBasins, loaded.totalBasins);
+        lifetime_.bestPowerPct = std::max(lifetime_.bestPowerPct, loaded.bestPowerPct);
+        unlockedMask_ |= mask;
+        return true;                                // 成功
+    } catch (const GameError&) {
+        return false;                               // 公共边界：异常转 bool，坏档不污染现档
+    }
 }

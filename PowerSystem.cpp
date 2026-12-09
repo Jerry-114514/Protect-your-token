@@ -1,4 +1,6 @@
 #include "PowerSystem.h"
+#include "SaveUtil.h"
+// 引入序列化模板与异常体系（1.5 重构）
 #include <cmath>
 // 引入本类的声明
 #include <ostream>
@@ -71,16 +73,17 @@ void PowerSystem::update(float dt,
 
 // 存档：写剩余电量、耗电倍率、摄像头每秒耗电。
 void PowerSystem::saveState(std::ostream& os) const {
-    os << power_ << ' ' << drainMultiplier_ << ' ' << cameraDrain_ << ' ' << doorDrain_;
+    saveutil::writeFields(os, power_, drainMultiplier_, cameraDrain_, doorDrain_);
 }
 
-// 读档：读回这三个值。
-bool PowerSystem::loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy) {
+// 读档：范围校验模板读回，非法抛 SaveFormatError（由公共边界捕获）。
+void PowerSystem::loadState(std::istream& is, bool hasDoorRate, LegacyBalance legacy) {
     doorDrain_ = legacy == LegacyBalance::V09 ? 0.10 : kDoorDrain;
-    if (!(is >> power_ >> drainMultiplier_ >> cameraDrain_)) return false;
-    if (hasDoorRate && !(is >> doorDrain_)) return false;
-    return (doorDrain_ == 0.10 || doorDrain_ == kDoorDrain) &&
-        std::isfinite(power_) && power_ >= 0.0 && power_ <= 1000000.0 &&
-        std::isfinite(drainMultiplier_) && drainMultiplier_ >= 0.0 && drainMultiplier_ <= 100.0 &&
-        std::isfinite(cameraDrain_) && cameraDrain_ >= 0.0 && cameraDrain_ <= 100.0;
+    power_ = saveutil::readChecked<double>(is, 0.0, 1000000.0);
+    drainMultiplier_ = saveutil::readChecked<double>(is, 0.0, 100.0);
+    cameraDrain_ = saveutil::readChecked<double>(is, 0.0, 100.0);
+    if (hasDoorRate) doorDrain_ = saveutil::readChecked<double>(is, 0.0, 100.0);
+    // 门耗电只允许两个历史平衡值（V09 旧档 0.10 / 现行 0.15）。
+    if (doorDrain_ != 0.10 && doorDrain_ != kDoorDrain)
+        throw SaveFormatError("存档门耗电值非法");
 }

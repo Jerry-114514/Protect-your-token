@@ -41,7 +41,8 @@ public:
     virtual void saveState(std::ostream& os) const = 0;
     // 纯虚：把自身状态写入流（存档用）
     virtual void loadState(std::istream& is) = 0;
-    // 纯虚：从流恢复自身状态（读档用）
+    // 纯虚：从流恢复自身状态（读档用）；字段缺失/非法抛 SaveFormatError，
+    // 由公共读档边界（GameWorld::loadGame 等）统一捕获转 bool。
 
     void bindRandom(GameRandom& rng) { rng_ = &rng; }
     // 绑定共享随机数生成器（调度器统一注入，保证可固定种子复现）
@@ -70,21 +71,20 @@ protected:
     // 写入公共字段（类型、路线、房间、是否到门、是否入侵）。
     // 子类的 saveState 先调用本方法，再写自己的私有字段。
     void saveCommon(std::ostream& os) const {
-        os << static_cast<int>(state_.type) << ' '
-           << static_cast<int>(state_.route) << ' '
-           << state_.room << ' '
-           << state_.atDoor << ' '
-           << reachedPlayer_ << ' ';
+        saveutil::writeFields(os, static_cast<int>(state_.type),
+                              static_cast<int>(state_.route), state_.room,
+                              state_.atDoor, reachedPlayer_);
+        os << ' '; // 保留历史格式的尾随空格（与子类私有字段衔接）
     }
-    // 读取公共字段，恢复类型/路线/房间/到门/入侵标记。
+    // 读取公共字段，恢复类型/路线/房间/到门/入侵标记；非法抛 SaveFormatError。
     void loadCommon(std::istream& is) {
         int type = 0, route = 0;
-        if (!(is >> type >> route >> state_.room >> state_.atDoor >> reachedPlayer_)) return;
+        saveutil::readFields(is, type, route, state_.room, state_.atDoor, reachedPlayer_);
         // 校验：id/路线匹配、房间在界内、到门标记与「最末格」一致（坏档拒绝）。
         if (type != state_.id || route != static_cast<int>(state_.route) ||
             state_.room < 0 || state_.room >= kPathLength ||
             (state_.atDoor && state_.room != kPathLength - 1))
-            is.setstate(std::ios::failbit);
+            throw SaveFormatError("玩偶公共字段非法");
     }
 
     AnimatronicState state_;      // 位置/路线/是否到门，渲染层直接读
