@@ -1,5 +1,7 @@
 #include "GameWorld.h"
 #include "Achievements.h"
+#include "SaveUtil.h"
+// 统一文件流工具与异常体系（1.5 重构：storeText/readText 替代重复实现）
 #include "scene_data.h"
 #include <SFML/Graphics.hpp>
 #include <algorithm>
@@ -32,36 +34,10 @@ sf::String utf(const std::string& s){return sf::String::fromUtf8(s.begin(),s.end
 std::string keyName(Scan k){auto s=sf::Keyboard::getDescription(k).toUtf8();return {s.begin(),s.end()};}
 std::string decimal(float n){std::ostringstream s;s<<std::fixed<<std::setprecision(2)<<n;return s.str();}
 
+// 1.5 重构：原子写统一转调 saveutil::storeText（临时文件+原子替换+RAII 清理），
+// 消除与后端工具层的重复实现；事务语义与旧版逐条一致。
 bool store(const fs::path& dest,const std::function<bool(std::ostream&)>& write){
-    auto temp=dest;
-#ifdef _WIN32
-    temp += "."+std::to_string(GetCurrentProcessId());
-#endif
-    temp += ".tmp";
-    // Declare the guard first so the stream closes before cleanup on every exit.
-    struct Cleanup {
-        const fs::path& path;
-        bool owned = false;
-        ~Cleanup(){
-            if(owned){std::error_code ignored; fs::remove(path,ignored);}
-        }
-    } cleanup{temp};
-    std::ofstream out(temp,std::ios::binary);
-    if(!out)return false;
-    cleanup.owned=true;
-    if(!write(out))return false;
-    out.close();
-    if(!out)return false;
-#ifdef _WIN32
-    const bool replaced=MoveFileExW(temp.c_str(),dest.c_str(),
-                                    MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
-#else
-    std::error_code ec;
-    fs::rename(temp,dest,ec);
-    const bool replaced=!ec;
-#endif
-    if(replaced)cleanup.owned=false;
-    return replaced;
+    return saveutil::storeText(dest,write);
 }
 
 fs::path applicationDirectory(){
@@ -148,22 +124,24 @@ class Desktop {
     std::string achievementNote;
     bool save(){bool ok=store(slot(),[&](auto& out){return world.saveGame(out);});note=ok?"本模式进度已保存":"存档写入失败";return ok;}
     void load(LegacyBalance legacy = LegacyBalance::V100){
-        std::ifstream in(slot());GameWorld loaded;
-        if(in){
-            std::string magic;
-            in >> magic;
-            if(magic=="SAVEGAME_V2" && page!=Page::Migration){go(Page::Migration);return;}
-            if(!custom && magic=="STORY_CHAPTER_V1"){
-                int completed;
-                if(!(in>>completed) || completed<1 || completed>5 || !(in>>std::ws).eof()){
-                    note="章节存档损坏";return;
-                }
-                if(completed==5){note="剧情已全部通关，可选择新游戏或进入自定义模式";return;}
-                world.startNight(completed+1);signal.clear();go(Page::Play);return;
+        // 1.5 重构：文件流统一走 saveutil::readText（缺失/读失败抛异常，边界捕获兜底）。
+        std::string text;
+        try{text=saveutil::readText(slot());}
+        catch(const GameError&){note="没有可读取的有效存档";return;}
+        std::istringstream in(text);GameWorld loaded;
+        std::string magic;
+        in >> magic;
+        if(magic=="SAVEGAME_V2" && page!=Page::Migration){go(Page::Migration);return;}
+        if(!custom && magic=="STORY_CHAPTER_V1"){
+            int completed;
+            if(!(in>>completed) || completed<1 || completed>5 || !(in>>std::ws).eof()){
+                note="章节存档损坏";return;
             }
-            in.clear();in.seekg(0);
+            if(completed==5){note="剧情已全部通关，可选择新游戏或进入自定义模式";return;}
+            world.startNight(completed+1);signal.clear();go(Page::Play);return;
         }
-        if(!in || !loaded.loadGame(in,legacy)){note="没有可读取的有效存档";return;}
+        in.clear();in.seekg(0);
+        if(!loaded.loadGame(in,legacy)){note="没有可读取的有效存档";return;}
         auto s=loaded.snapshot();
         if(s.customMode!=custom || (s.state!=GameState::Playing && s.state!=GameState::PowerOutage && s.state!=GameState::Jumpscare)){note="存档不属于当前模式或已结束";return;}
         std::stringstream unlock;world.saveProgress(unlock);loaded.loadProgress(unlock);
@@ -518,12 +496,20 @@ public:
     int run(){
         auto base=std::getenv("LOCALAPPDATA");dir=(base?fs::path(base):fs::current_path())/"RiceWatch";
         std::error_code ec;fs::create_directories(dir,ec);
-        std::ifstream progressFile(dir/"progress.txt");world.loadProgress(progressFile);
-        std::ifstream statsFile(dir/"stats.txt");world.loadStats(statsFile);
-        std::ifstream scoresFile(dir/"scores.txt");world.loadScores(scoresFile);
-        std::ifstream soundFile(dir/"sound.txt");int soundFlag=1;if(soundFile>>soundFlag)soundOn=soundFlag!=0;
-        std::ifstream config(dir/"keys.txt");auto saved=defaults;bool valid=true;
-        for(auto it=saved.begin();it!=saved.end();++it){int v;if(!(config>>v)||v<0||v>=int(sf::Keyboard::ScancodeCount)){valid=false;break;}*it=Scan(v);if(std::find(saved.begin(),it,*it)!=it){valid=false;break;}}
+        // 1.5 重构：启动加载统一走 readText + 内存流；档案缺失/损坏按原语义静默兜底。
+        const auto loadArchive=[&](const fs::path& path,auto&& apply){
+            try{std::istringstream in(saveutil::readText(path));apply(in);}
+            catch(const GameError&){} // 无档案或坏档：保持默认值（与旧版流失败语义一致）
+        };
+        loadArchive(dir/"progress.txt",[&](std::istream& in){world.loadProgress(in);});
+        loadArchive(dir/"stats.txt",[&](std::istream& in){world.loadStats(in);});
+        loadArchive(dir/"scores.txt",[&](std::istream& in){world.loadScores(in);});
+        loadArchive(dir/"sound.txt",[&](std::istream& in){int soundFlag=1;if(in>>soundFlag)soundOn=soundFlag!=0;});
+        auto saved=defaults;bool valid=true;
+        try{
+            std::istringstream config(saveutil::readText(dir/"keys.txt"));
+            for(auto it=saved.begin();it!=saved.end();++it){int v;if(!(config>>v)||v<0||v>=int(sf::Keyboard::ScancodeCount)){valid=false;break;}*it=Scan(v);if(std::find(saved.begin(),it,*it)!=it){valid=false;break;}}
+        }catch(const GameError&){valid=false;} // 键位档案缺失/损坏：用默认键位
         if(valid)keys=saved;
         if(!loadInterfaceFont(font))return 1;
         win.create(sf::VideoMode({960,650}),utf("保卫大白饭"),sf::Style::Titlebar|sf::Style::Close);

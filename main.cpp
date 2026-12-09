@@ -1,5 +1,7 @@
 #include "GameWorld.h"
 // 引入游戏世界（唯一对外的后端门面）
+#include "SaveUtil.h"
+// 引入统一文件流工具与异常体系（1.5 重构）
 
 #include <cstdlib>
 // 引入 std::atoi（命令行参数转整数）
@@ -75,29 +77,19 @@ const char* doorState(bool closed) {
 constexpr auto kSavePath = "token-save.txt";
 
 bool saveNight(const GameWorld& world) {
-    namespace fs = std::filesystem;
-    std::error_code error;
-    const fs::path directory = std::string("token-save.tmp-") + std::to_string(std::random_device{}());
-    if (!fs::create_directory(directory, error)) return false;
-    const fs::path temp = directory / kSavePath;
-    std::ofstream output(temp);
-    const bool written = world.saveGame(output);
-    output.close();
-    if (written && output) {
-        fs::rename(temp, kSavePath, error);
-        if (!error) {
-            fs::remove(directory, error);
-            return true;
-        }
-    }
-    fs::remove(temp, error);
-    fs::remove(directory, error);
-    return false;
+    // 1.5 重构：统一走 saveutil::storeText（临时文件+原子替换+RAII 清理），
+    // 替代手写临时目录方案；失败保留旧档的事务语义不变。
+    return saveutil::storeText(kSavePath, [&](std::ostream& out) { return world.saveGame(out); });
 }
 
 bool loadNight(GameWorld& world, LegacyBalance legacy) {
-    std::ifstream input(kSavePath);
-    if (!input || !world.loadGame(input,legacy)) return false;
+    // 文件缺失/读失败抛 SaveFormatError，在此边界捕获转 bool（坏档拒绝语义不变）。
+    try {
+        std::istringstream input(saveutil::readText(kSavePath));
+        if (!world.loadGame(input, legacy)) return false;
+    } catch (const GameError&) {
+        return false;
+    }
     world.pause();
     return true;
 }
@@ -191,9 +183,11 @@ int main(int argc, char** argv) {
 
     GameWorld world;                                   // 游戏世界对象
     {
-        // 读档恢复解锁状态（若存在 token-progress.txt）。
-        std::ifstream progress("token-progress.txt");  // 打开存档
-        world.loadProgress(progress);                  // 恢复解锁状态
+        // 读档恢复解锁状态（若存在 token-progress.txt）；缺失/坏档静默兜底。
+        try {
+            std::istringstream progress(saveutil::readText("token-progress.txt"));
+            world.loadProgress(progress);              // 恢复解锁状态
+        } catch (const GameError&) {}                  // 无档案：保持未解锁
     }
     if (loading) {
         if (!loadNight(world, first == "--load-v09" ? LegacyBalance::V09 : LegacyBalance::V100)) {
@@ -210,8 +204,9 @@ int main(int argc, char** argv) {
                 std::cerr << "Custom mode remains locked.\n"; // 输入错误
                 return 1;                              // 退出
             }
-            std::ofstream progress("token-progress.txt"); // 写档
-            if (!world.saveProgress(progress)) {
+            // 1.5 重构：原子写统一走 storeText（失败保留旧档）。
+            if (!saveutil::storeText("token-progress.txt",
+                                     [&](std::ostream& out) { return world.saveProgress(out); })) {
                 std::cerr << "Unable to save unlock progress.\n"; // 写档失败
                 return 1;                              // 退出
             }
@@ -312,8 +307,10 @@ int main(int argc, char** argv) {
 
     GameSnapshot snap = world.snapshot();              // 最终快照
     if (world.customModeUnlocked()) {
-        std::ofstream progress("token-progress.txt");  // 写档
-        if (!world.saveProgress(progress)) std::cerr << "Unable to save unlock progress.\n"; // 写档失败
+        // 1.5 重构：原子写统一走 storeText（失败保留旧档）。
+        if (!saveutil::storeText("token-progress.txt",
+                                 [&](std::ostream& out) { return world.saveProgress(out); }))
+            std::cerr << "Unable to save unlock progress.\n"; // 写档失败
     }
     std::cout << "\nEnd: " << stateName(snap.state)
               << "  hour=" << snap.hour
