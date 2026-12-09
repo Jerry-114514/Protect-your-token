@@ -34,9 +34,12 @@ public:
             words_[i]=1812433253u*(words_[i-1]^(words_[i-1]>>30))+i;
         cursor_=624;
     }
-    float uniform(float low,float high){
-        float fraction;
-        do {fraction=static_cast<float>(next())*0x1p-32f;} while(fraction>=1.f);
+    // 泛型区间采样：默认 float 路径与旧版逐位一致（存档 parity 不变）；
+    // 显式 uniform<double> 复用同一 32 位采样流，仅提升中间精度。
+    template<typename T = float>
+    T uniform(T low,T high){
+        T fraction;
+        do {fraction=static_cast<T>(next())*static_cast<T>(0x1p-32);} while(fraction>=T(1));
         return low+(high-low)*fraction;
     }
     bool chance(double probability){

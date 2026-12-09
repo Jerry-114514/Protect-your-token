@@ -54,6 +54,12 @@ if(BUILD_TESTING)
     # 测试也链接后端库
     add_test(NAME game_backend_tests COMMAND game_backend_tests)
     # 注册为 CTest 测试
+    add_executable(refactor_tests tests/RefactorTests.cpp)
+    # 1.5 重构回归测试（模板序列化/异常体系/泛型随机/文件流工具）
+    target_link_libraries(refactor_tests PRIVATE game_backend)
+    # 同样链接后端库
+    add_test(NAME refactor_tests COMMAND refactor_tests)
+    # 注册为 CTest 测试
 endif()
 option(BUILD_DESKTOP "Build the SFML desktop game" ON)
 if(BUILD_DESKTOP AND NOT EMSCRIPTEN)
